@@ -2116,6 +2116,23 @@ export class Pipeline {
     if (left < 0) {
       // (a map fading out cannot be faded into one that has run out: stop it)
       if (this.fade) this.endFade();
+      // (R32, the owner: "the opening, when the camera flies like that, sticks". Counted in the opening film on a computer: after a
+      // cut, or with the flying camera past the map's room, the next map was drawn whole in one frame - 0.4 to 1.0 million more
+      // triangles into a 3584-pixel picture, that frame 40 to 100% over the rest. Now it is drawn in eighths, two a frame, and
+      // meanwhile the still city's shadow near you is read from its far map (uShadowStaticOn 2, render/glsl.js sunShadow): four
+      // frames of a coarser shadow, never a hole. Something rubbed out, or no far map yet: whole, as it was. ?wholecut: as it was)
+      const far = shared.uShadowFarOn.value > 0.5;
+      if (far && !this.wholeCut && cur.ver === ver) {
+        // (the one begun for it a frame ago goes on: the sun goes over a little every frame (game/daynight.js), so it is the one
+        // begun within a step of where the sun is now - not one equal to it, which never was, and every frame began again)
+        const ok = b && b.sun.dot(want) >= SUN_STEP && this.staticLeft(b, center, ver) >= 0.2 && b.slice < b.n;
+        const next = ok ? b : this.beginStatic(want, center, ver, STATIC_SLICES_CALM);
+        this.drawStatic(next, 2);
+        if (next.slice >= next.n) this.useStatic(next);
+        else shared.uShadowStaticOn.value = 2;
+        this.st.cut = (this.st.cut || 0) + 1;
+        return;
+      }
       const next = b && b.sun.equals(cur.on ? cur.sun : want) && this.staticLeft(b, center, ver) >= 0.2 ? b : this.beginStatic(want, center, ver);
       this.drawStatic(next, next.n);
       this.useStatic(next);
@@ -2148,8 +2165,9 @@ export class Pipeline {
       this.drawStatic(m, 1);
       return;
     }
-    // (the steady pace: the next map begun sooner, in eight slices, and not four)
-    if (this.steady && left < STATIC_SOON_STEADY) this.drawStatic(this.beginStatic(want, center, ver, STATIC_SLICES_CALM), 1);
+    // (the steady pace: the next map begun sooner, in eight slices, and not four. R32: a computer too - its flying camera ran
+    // past the map's room before four slices were done)
+    if ((this.steady || (!this.low && !this.wholeCut)) && left < STATIC_SOON_STEADY) this.drawStatic(this.beginStatic(want, center, ver, STATIC_SLICES_CALM), 1);
     else if (left < STATIC_SOON) this.drawStatic(this.beginStatic(want, center, ver), 1);
     else if (cur.sun.dot(want) < SUN_STEP) this.drawStatic(this.beginStatic(want, center, ver, STATIC_SLICES_CALM), 1);
   }
@@ -2462,6 +2480,26 @@ export class Pipeline {
     return true;
   }
 
+  // (R32) is any water that is drawn within d metres of the camera (across the ground, to its box)? A sea seen far off - a strip at
+  // the horizon - reads the frame before as well as the true mirror would: only near water needs the city drawn again
+  waterNear(d) {
+    const c = this.camera.position;
+    for (const w of this.waterMeshes) {
+      const o = w.o;
+      if (!shown(o) || !o.geometry) continue;
+      if (!w.box || !w.boxMw || !w.boxMw.equals(o.matrixWorld)) {
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        w.box = (w.box || new THREE.Box3()).copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+        w.boxMw = (w.boxMw || new THREE.Matrix4()).copy(o.matrixWorld);
+      }
+      const b = w.box;
+      const dx = Math.max(b.min.x - c.x, 0, c.x - b.max.x);
+      const dz = Math.max(b.min.z - c.z, 0, c.z - b.max.z);
+      if (dx * dx + dz * dz < d * d) return true;
+    }
+    return false;
+  }
+
   // the water's triangles in the world (made again if it was moved); null: not plain triangles
   waterTris(w) {
     const o = w.o;
@@ -2566,6 +2604,11 @@ export class Pipeline {
     this._mirrorRect = null;
     this.reflSmall = false;
     if (!want || !this.reflections || this._fakeTex !== rt.texture || this._fakeN !== this.frameN - 1 || this.camera.position.y <= this.mirrorY) {
+      shared.uReflOn.value = 0;
+      return;
+    }
+    // (R32: the camera jumped since that frame - a cut: this one without, the next reads this one)
+    if (this._fakeAt && this._fakeAt.distanceToSquared(this.camera.position) > 16) {
       shared.uReflOn.value = 0;
       return;
     }
@@ -2887,6 +2930,8 @@ export class Pipeline {
       this._fakeH = this.size.y;
       this._fakeTex = this.inkRT.texture;
       this._fakeN = this.frameN;
+      // (R32: and from where - a cut since, and the frame before is another shot's)
+      (this._fakeAt || (this._fakeAt = new THREE.Vector3())).copy(this.camera.position);
     }
     // (the smart drawing: this frame put together with the ones before, at the picture's size; then
     // the rain over it, at that size, from the camera unshifted)

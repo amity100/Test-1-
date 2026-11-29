@@ -483,6 +483,8 @@ async function boot() {
   }
   // (11.5: the mirror drawn only where the water in sight reads it; ?mirrorfull: all of it, as it was)
   if (params.has('mirrorfull')) pipe.mirrorPartOn = false;
+  // (R32: the still city's shadow map after a cut drawn over a few frames - render/pipeline.js updateStatic; ?wholecut: as it was)
+  pipe.wholeCut = params.has('wholecut');
   // (the walls' depth first: tried in play, render/depthtrial.js; ?walls / ?nowalls: fixed, no trying)
   if (params.has('walls') || params.has('nowalls')) {
     pipe.wallsFirst = params.has('walls');

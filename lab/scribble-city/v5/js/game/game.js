@@ -1031,6 +1031,7 @@ CPU ${c && c.cpuE ? c.cpuE.toFixed(1) : '?'}ms · frame ${c && c.ema ? c.ema.toF
     if (!this.pipe._hallMirror) {
       const P = this.pipe;
       const wanted = P.mirrorWanted.bind(P);
+      P._mirrorRaw = wanted;
       P._hallMirror = true;
       // (ROADMAP 20: a phone under the look - the street is wet with no rain: the city is not drawn a second time for it, the wet street
       // holds the sky; with rain, or water in sight, as it always was)
@@ -1043,6 +1044,32 @@ CPU ${c && c.cpuE ? c.cpuE.toFixed(1) : '?'}ms · frame ${c && c.ema ? c.ema.toF
         return w;
       };
       P.mirrorWanted = () => dryWanted() && !(GFX.hallMirror && !GFX.off && P.sunIndoors && !(shared.uWet.value > 0) && !P.mirrorAlways);
+    }
+    // (R32, the owner: "on the computer the start must not get stuck". Counted at the start of play and on the title page: the street,
+    // wet only by the look (no rain, no water in sight - 0 of 1,259 frames of play saw any), had the whole city drawn a second time
+    // into the mirror every frame - 800 thousand triangles and 221 draws on top of 1.4 million, the frames of play 60% heavier than
+    // the opening film's at the same spot; on the owner's card (an AMD one in the processor, ROADMAP 11.5) every triangle is paid for.
+    // There the street now reads the frame before instead, as the big games' wet streets do (render/pipeline.js fakeMirror, the
+    // phone's light version's): no triangle, no draw. Rain, or water in sight: the true mirror, as it was. ?realmirror: as it was)
+    {
+      const P = this.pipe;
+      let lookFake = false;
+      // (the street wet with no rain: the look's - and in the opening film's first frame, its wet from the title page, the look
+      // already gone: counted, the whole city into the mirror in that frame too)
+      if (!P.low && !GFX.off && shared.uWet.value > 0 && P.reflections && P._mirrorRaw && !this.lookMirrorOff && !(this.weather && (this.weather.wet > 0 || this.weather.cur.rain > 0))) {
+        if (this._realMirror === undefined) this._realMirror = !!(this.params && this.params.has('realmirror'));
+        if (!this._realMirror) {
+          const wet = shared.uWet.value;
+          shared.uWet.value = 0;
+          // (is water in sight? the card's answers polled: true only for the water itself, or a floor's own mirror. Seen, but none of
+          // it within 50 m - the sea a strip at the horizon behind the beach, as at the start of the game - the frame before too)
+          const water = P._mirrorRaw();
+          shared.uWet.value = wet;
+          lookFake = !water || (P.floorY === null && !P.waterNear(50));
+        }
+      }
+      P.lookFake = lookFake;
+      P.liteMirror = (GFX.lite && !GFX.off) || lookFake;
     }
     // (under the water you see a few metres: ROADMAP 5.2)
     const fog = shared.uFogDensity.value;
