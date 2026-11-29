@@ -684,8 +684,10 @@ export function portraitStandIn() {
 
 // ------------------------------------------------------------------ one person's portrait
 let SHARED_POS = null;
-// (R32: the scratch the points' moves are made in again for every face after the first - buildSteps)
+// (R32: the scratch the points' moves are made in again for every face after the first - buildSteps; and the face whose it is
+// while it is half made: a face wanted now goes ahead of one half made (render/people.js), and gets one of its own)
 let DP_SCRATCH = null;
+let DP_OWNER = null;
 
 export class Portrait {
   // spec: render/folkspec.js FOLK's (or its number); paint(spec, cb): the picture of the face, flat,
@@ -874,8 +876,12 @@ export class Portrait {
     // (R32: the points' moves are every face's (SHARED_POS): after the first they are made again in one scratch array - the same
     // numbers - and not in 3 MB more of the memory for every face, thrown away at once: 72 faces made ahead on a computer)
     const size = W * rows * 4;
-    const shared = SHARED_POS && SHARED_POS.N === N;
-    const dp = shared ? (DP_SCRATCH && DP_SCRATCH.length === size ? DP_SCRATCH : (DP_SCRATCH = new Float32Array(size))) : new Float32Array(size);
+    let dp;
+    if (SHARED_POS && SHARED_POS.N === N && !DP_OWNER) {
+      if (!DP_SCRATCH || DP_SCRATCH.length !== size) DP_SCRATCH = new Float32Array(size);
+      dp = DP_SCRATCH;
+      DP_OWNER = this;
+    } else dp = new Float32Array(size);
     const dn = new Float32Array(W * rows * 4);
     for (let c = 0; c < NA; c++) {
       for (let i = 0; i < n; i++) {
@@ -919,6 +925,7 @@ export class Portrait {
       yield;
     }
     tmp.dispose();
+    if (DP_OWNER === this) DP_OWNER = null;
     // (the ring under the jaw keeps its evened normals whatever the face does: it does not move)
     for (let c = 0; c < NA; c++) for (const i of this.ringV) dn[(c * N + i) * 4] = dn[(c * N + i) * 4 + 1] = dn[(c * N + i) * 4 + 2] = 0;
     const dt = (d) => {
@@ -975,6 +982,7 @@ export class Portrait {
   // (ROADMAP 14.9: a phone keeps only the few faces it has used last - render/people.js - the rest let
   // go: their shape, their normals' moves and their picture; the moves of the points are everyone's)
   dispose() {
+    if (DP_OWNER === this) DP_OWNER = null;
     if (this.mesh && this.mesh.parent) this.mesh.parent.remove(this.mesh);
     if (this.geo) this.geo.dispose();
     if (this.auNor && this.auNor !== this.auPos) this.auNor.dispose();
