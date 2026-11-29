@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { makeSurface, srgb, shared, canvasTexture, lin3, mergedSurface, penRow, penPictures, LAYERS, sortDefines, flashLight } from './materials.js';
 import { MAX_HOLES, MAX_OWNERS } from './glsl.js';
-import { motion, motionRows, bindMotion, rowsOf } from './motion.js';
+import { motion, motionRows, bindMotion, rowsOf, sameAsLast } from './motion.js';
 import * as HERO from './heroshapes.js';
 import { HeroArt, FolkAtlas } from './heroart.js';
 import { HeroLines } from './herolines.js';
@@ -484,6 +484,8 @@ class DrawClass {
       const rg = at._rg || (at._rg = { start: 0, count: 0 });
       rg.start = 0;
       rg.count = n * (at.isInterleavedBuffer ? at.stride : at.itemSize);
+      // (R31: not the places - they move - and not what is interleaved; the rest only when it changed)
+      if (i > 0 && !at.isInterleavedBuffer && sameAsLast(at, rg.count)) continue;
       at.clearUpdateRanges();
       at.updateRanges.push(rg);
       at.needsUpdate = true;

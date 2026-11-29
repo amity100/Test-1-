@@ -257,20 +257,25 @@ async function boot() {
   // 1.2 in a heavy moment and never under it, the steady pace's deeper steps or not (before, those went further down and it was
   // grainy far away). tools/pace-sim.mjs owner30lo: a device like his phone's reports holds a steady 30 there. ?phone28: as it was)
   const p28 = params.has('phone28');
-  const want = params.has('pr') ? +params.get('pr') : low ? (p28 ? 1.75 : 1.5) : 1.5;
+  // (R31, the owner: "still nothing substantial, and at the start it sticks a lot - make a big change on the phone, lower the quality,
+  // bring results": a phone starts at 1.25 drawing pixels a CSS pixel (half the pixels of 1.75), climbs to 1.5 with time to spare,
+  // comes down to 1.0 at the very most; and its pens lighter, tier 3 (render/materials.js). ?phone30: R30's 1.5 / 1.75 / 1.2)
+  const p30 = params.has('phone30');
+  const pdeep = low && !p28 && !p30 && !params.has('pr');
+  const want = params.has('pr') ? +params.get('pr') : low ? (p28 ? 1.75 : p30 ? 1.5 : 1.25) : 1.5;
   pipe.scale = Math.min(1, want / pr);
   // (the test route is drawn at this, whatever the resolution has come down to: game/perf.js)
   pipe.defaultScale = pipe.scale;
   // (never coarser than this: a drawing made at too few pixels turns to mush in the distance. v5,
   // ROADMAP 11.43: higher than it was - the game looks as it should all the time; what is least
   // seen is given up first, game.js applyDetail)
-  pipe.minScale = Math.min(pipe.scale, low ? Math.max(0.6, (params.has('pr') ? 1.4 : p28 ? 1.65 : 1.3) / pr) : 0.85);
+  pipe.minScale = Math.min(pipe.scale, low ? Math.max(0.6, (params.has('pr') ? 1.4 : p28 ? 1.65 : p30 ? 1.3 : 1.1) / pr) : 0.85);
   // (the steady pace, when it is chosen, may come down a little further on a computer: a weak
   // graphics card that cannot keep the beat otherwise; game/pace.js)
   // (round 22b, a phone: a steady 30 first - the drawing may come down a little further for a heavy
   // moment than the free pace's, as the big games' own dynamic resolution does, before the beat would
   // come down to 20; sharpened as it does, game/pace.js, render/pipeline.js)
-  pipe.minScaleSteady = low ? Math.min(pipe.scale, Math.max(0.55, (params.has('pr') ? 1.2 : p28 ? 1.65 : 1.2) / pr)) : Math.min(pipe.scale, 0.8);
+  pipe.minScaleSteady = low ? Math.min(pipe.scale, Math.max(0.45, (params.has('pr') ? 1.2 : p28 ? 1.65 : p30 ? 1.2 : 1.0) / pr)) : Math.min(pipe.scale, 0.8);
   // (R30: and never under it, the steady pace's deeper steps or not - game/pace.js floorLo)
   if (low && !p28 && !params.has('pr')) pipe.minScaleHard = pipe.minScaleSteady;
   // which graphics card draws (where the browser tells): none, in software (SwiftShader, llvmpipe,
@@ -299,7 +304,7 @@ async function boot() {
     }
   }
   // (R30: a phone climbs back no higher than its old sharpness, 1.75 of a CSS pixel - the pictures are made for the most it may be)
-  pipe.maxScale = low && !p28 && !params.has('pr') ? Math.min(1, Math.max(pipe.scale, 1.75 / pr)) : 1;
+  pipe.maxScale = low && !p28 && !params.has('pr') ? Math.min(1, Math.max(pipe.scale, (p30 ? 1.75 : 1.5) / pr)) : 1;
   // (R30: a computer's resolution steps without making the drawing's pictures anew - render/pipeline.js freeCorner. Off unless asked
   // for, ?freecorner: in 150 s of the real loop here the resolution never stepped, so it answers nothing seen yet, and the computer's
   // picture stays exactly as it was)
@@ -330,6 +335,7 @@ async function boot() {
   // (the mirror under the street every frame; a phone every other one, as it always was)
   // (R28: a phone's tier - the six nearest lamps, the sun's shadow in one tap: render/materials.js tier)
   tier.on = GFX.phone && !params.has('notier') && !params.has('oldgfx');
+  tier.deep = tier.on && pdeep;
   pipe.reflEvery = low ? 2 : 1;
   pipe.reflEveryDefault = pipe.reflEvery;
   shared.uPR.value = pipe.pixelsPerCss;
