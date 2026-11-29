@@ -254,7 +254,8 @@ async function boot() {
   // (R30, the owner: "make the phone run smoothly - lower what is needed, a little less quality is fine": counted on his phone's
   // reports, the drawing pass is paid by the pixel, and the steady pace had almost no room - from 1.75 down to 1.65 of a CSS pixel,
   // then a slower beat. So a phone starts at 1.5, climbs back to 1.75 by itself when its frames have time to spare, and comes down to
-  // 1.3 in a heavy moment, never under 1.2 - not the 1.2-and-under that made it grainy far away. ?phone28: as it was)
+  // 1.2 in a heavy moment and never under it, the steady pace's deeper steps or not (before, those went further down and it was
+  // grainy far away). tools/pace-sim.mjs owner30lo: a device like his phone's reports holds a steady 30 there. ?phone28: as it was)
   const p28 = params.has('phone28');
   const want = params.has('pr') ? +params.get('pr') : low ? (p28 ? 1.75 : 1.5) : 1.5;
   pipe.scale = Math.min(1, want / pr);
@@ -269,7 +270,9 @@ async function boot() {
   // (round 22b, a phone: a steady 30 first - the drawing may come down a little further for a heavy
   // moment than the free pace's, as the big games' own dynamic resolution does, before the beat would
   // come down to 20; sharpened as it does, game/pace.js, render/pipeline.js)
-  pipe.minScaleSteady = low ? Math.min(pipe.scale, Math.max(0.55, (params.has('pr') ? 1.2 : p28 ? 1.65 : 1.3) / pr)) : Math.min(pipe.scale, 0.8);
+  pipe.minScaleSteady = low ? Math.min(pipe.scale, Math.max(0.55, (params.has('pr') ? 1.2 : p28 ? 1.65 : 1.2) / pr)) : Math.min(pipe.scale, 0.8);
+  // (R30: and never under it, the steady pace's deeper steps or not - game/pace.js floorLo)
+  if (low && !p28 && !params.has('pr')) pipe.minScaleHard = pipe.minScaleSteady;
   // which graphics card draws (where the browser tells): none, in software (SwiftShader, llvmpipe,
   // the basic render driver), and every frame takes seconds
   const gl0 = renderer.getContext();
@@ -297,8 +300,10 @@ async function boot() {
   }
   // (R30: a phone climbs back no higher than its old sharpness, 1.75 of a CSS pixel - the pictures are made for the most it may be)
   pipe.maxScale = low && !p28 && !params.has('pr') ? Math.min(1, Math.max(pipe.scale, 1.75 / pr)) : 1;
-  // (R30: a computer's resolution steps without making the drawing's pictures anew - render/pipeline.js freeCorner; ?realloc: as it was)
-  if (!low && !params.has('realloc')) {
+  // (R30: a computer's resolution steps without making the drawing's pictures anew - render/pipeline.js freeCorner. Off unless asked
+  // for, ?freecorner: in 150 s of the real loop here the resolution never stepped, so it answers nothing seen yet, and the computer's
+  // picture stays exactly as it was)
+  if (!low && params.has('freecorner')) {
     pipe.freeCorner = true;
     pipe.cornerBase = pipe.scale;
   }

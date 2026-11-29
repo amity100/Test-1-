@@ -142,7 +142,9 @@ export class PaceControl {
   // the drawing's floor as it is now: its own, or a step or two under it (the lighter frames 3, 4)
   get floorLo() {
     const deep = Math.max(0, this.lite - LITE_MAX) * DEEP_STEP;
-    return deep > 0 ? Math.max(Math.min(this.lo, DEEP_MIN), this.lo - deep) : this.lo;
+    const f = deep > 0 ? Math.max(Math.min(this.lo, DEEP_MIN), this.lo - deep) : this.lo;
+    // (R30: never under the hard floor, deeper steps or not - a phone's 1.2 drawing pixels a CSS pixel, main.js)
+    return Math.max(this.hardLo || 0, f);
   }
 
   // the drawing's limits (render/pipeline.js), and whether it is the smart drawing
@@ -494,6 +496,7 @@ export class Pace {
     // (the steady pace may come down further than the free one: a steady beat first, main.js)
     const lo = p.taa ? p.taaMin / p.taaFrac : (p.minScaleSteady || p.minScale || p.scale) / p.scale;
     const hi = p.taa ? p.taaMax / p.taaFrac : (p.maxScale || p.scale) / p.scale;
+    this.ctl.hardLo = p.minScaleHard && !p.taa ? Math.min(1, p.minScaleHard / p.scale) : 0;
     this.ctl.setLimits(Math.min(1, lo), Math.max(1, hi), p.taa);
     p.dynMax = this.ctl.hi;
     this.toPipe();

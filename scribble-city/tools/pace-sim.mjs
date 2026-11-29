@@ -34,6 +34,15 @@ const CASES = {
   // after another, the browser holding the animation frames back while two wait on it. weakOld:
   // as it was - the processor timed from the animation frame's stamp (the card's wait in it), the
   // mirror not coming down with the drawing, the floor at 0.7)
+  // (R30: the owner's phone, as its reports have it - the processor 25 ms (the game 12, the drawing sent 13), the card some 35 ms at
+  // 1.75 drawing pixels a CSS pixel. owner28: as it was, the drawing's own size 1.75, its floor 1.65; owner30: its own size 1.5,
+  // up to 1.75, down to 1.35 - the card's work at 1.5 is its share of pixels less: 35 x (0.85 x (1.5/1.75)^2 + 0.15) = 27 ms)
+  owner28: { hz: 60, cpu: 25, gpu: 35, pix: 0.85, mode: '30', lo: 0.943, hi: 1.143 },
+  owner30: { hz: 60, cpu: 25, gpu: 27, pix: 0.85, mode: '30', lo: 0.9, hi: 1.167 },
+  owner30lo: { hz: 60, cpu: 25, gpu: 27, pix: 0.85, mode: '30', lo: 0.8, hi: 1.167 },
+  owner30cpu: { hz: 60, cpu: 20, gpu: 27, pix: 0.85, mode: '30', lo: 0.9, hi: 1.167 },
+  owner28hot: { hz: 60, cpu: 25, gpu: 35, pix: 0.85, mode: '30', lo: 0.943, hi: 1.143, load: (t) => 1 + Math.min(1, t / 40) * 0.5 },
+  owner30hot: { hz: 60, cpu: 25, gpu: 27, pix: 0.85, mode: '30', lo: 0.9, hi: 1.167, load: (t) => 1 + Math.min(1, t / 40) * 0.5 },
   weakOld: { hz: 60, cpu: 15, gpu: 120, pix: 0.53, mode: '30', lo: 0.7, queue: true, stamp: true, old: true },
   weak30: { hz: 60, cpu: 15, gpu: 120, pix: 0.53, mir: 0.39, mode: '30', lo: 0.5, queue: true },
   weakAuto: { hz: 60, cpu: 15, gpu: 120, pix: 0.53, mir: 0.39, mode: 'auto', lo: 0.5, queue: true },

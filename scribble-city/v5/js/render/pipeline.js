@@ -1062,9 +1062,8 @@ export class Pipeline {
     this.steady = false;
     this.dyn = 1;
     this.dynMax = 1;
-    // (R30, the owner: "on the computer the game must not get stuck so much at its start". Counted at the opening: each step of the
-    // free pace's resolution (game.js loop) made every one of the drawing's pictures anew - some 130 MB at a time, several times in
-    // the first seconds (and the glow's, the mirror's). freeCorner: the free pace too draws in the corner of pictures made once,
+    // (R30, the owner: "on the computer the game must not get stuck so much at its start". Each step of the free pace's resolution
+    // (game.js loop) made every one of the drawing's pictures anew (ensure: the drawing's, the glow's, the mirror's). freeCorner: the free pace too draws in the corner of pictures made once,
     // at the most it may be (maxScale) against cornerBase, as the steady pace does - the same picture, nothing made anew. main.js;
     // ?realloc: as it was)
     this.freeCorner = false;
