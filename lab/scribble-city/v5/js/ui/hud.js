@@ -189,10 +189,17 @@ export class HUD {
   update(dt) {
     const game = this.game;
     const p = game.player;
-    this.healthFill.style.width = `${Math.max(0, (p.hp / p.maxHp) * 100)}%`;
+    // (R30, the phone's report: the HUD 2 ms a frame - every bar and class written each frame, each write a style change for the
+    // browser to work out. Now only what changed is written: the same screen)
+    const C = this._w || (this._w = {});
+    const hpW = `${Math.max(0, (p.hp / p.maxHp) * 100).toFixed(1)}%`;
+    if (C.hp !== hpW) this.healthFill.style.width = C.hp = hpW;
     const v = p.inVehicle;
-    this.vehWrap.classList.toggle('hidden', !v);
-    if (v) this.vehFill.style.width = `${Math.max(0, (v.hp / v.maxHp) * 100)}%`;
+    if (C.veh !== !!v) this.vehWrap.classList.toggle('hidden', !(C.veh = !!v));
+    if (v) {
+      const vw = `${Math.max(0, (v.hp / v.maxHp) * 100).toFixed(1)}%`;
+      if (C.vhp !== vw) this.vehFill.style.width = C.vhp = vw;
+    }
     if (this.fuelEl) {
       const f = v && v.fuel !== undefined ? v.fuel : -1;
       const q = f < 0 ? -1 : Math.round(f * 100);
@@ -221,10 +228,14 @@ export class HUD {
         this.clockEl.textContent = dnc.clock;
       }
     }
-    this.hiddenTag.classList.toggle('hidden', !p.hidden);
-    this.vignette.classList.toggle('on', p.hidden);
+    if (C.hid !== !!p.hidden) {
+      C.hid = !!p.hidden;
+      this.hiddenTag.classList.toggle('hidden', !C.hid);
+      this.vignette.classList.toggle('on', C.hid);
+    }
     const dmgA = Math.max(0, 1 - (game.time - p.lastHurt) / 0.6);
-    this.damageEl.style.opacity = `${Math.max(dmgA * 0.9, p.hp < 30 ? 0.35 + Math.sin(game.time * 6) * 0.15 : 0)}`;
+    const op = Math.max(dmgA * 0.9, p.hp < 30 ? 0.35 + Math.sin(game.time * 6) * 0.15 : 0).toFixed(2);
+    if (C.op !== op) this.damageEl.style.opacity = C.op = op;
     // (ROADMAP 28.25: as far apart as the shots go, closer aimed in; red on somebody - game/gunhold.js)
     {
       const W = game.weapons;
@@ -267,7 +278,8 @@ export class HUD {
     }
     // (in a car: while a gun is out of the window, ROADMAP 4.7 - and with a gun drawn on it, R27)
     // (on a boat, in the plane: nothing to aim, ROADMAP 4.8)
-    this.crosshair.style.display = (p.mode === 'foot' && !game.inBar) || (v && v.kind !== 'car' && v.kind !== 'boat' && v.kind !== 'plane') || game.weapons.shootOut || this.rideGun ? '' : 'none';
+    const xd = (p.mode === 'foot' && !game.inBar) || (v && v.kind !== 'car' && v.kind !== 'boat' && v.kind !== 'plane') || game.weapons.shootOut || this.rideGun ? '' : 'none';
+    if (C.xd !== xd) this.crosshair.style.display = C.xd = xd;
     // the minimap looks further around the faster you go (and closer again on foot)
     const sp = v ? v.speedAbs || Math.abs(v.speed || 0) : 0;
     if (sp > 9) this.mapFar = true;
@@ -355,6 +367,7 @@ export class HUD {
 
   hurtFlash() {
     this.damageEl.style.opacity = '0.9';
+    if (this._w) this._w.op = '0.90';
   }
 
   // police stars; blinking while they have lost sight of you
