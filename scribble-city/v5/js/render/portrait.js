@@ -684,6 +684,8 @@ export function portraitStandIn() {
 
 // ------------------------------------------------------------------ one person's portrait
 let SHARED_POS = null;
+// (R32: the scratch the points' moves are made in again for every face after the first - buildSteps)
+let DP_SCRATCH = null;
 
 export class Portrait {
   // spec: render/folkspec.js FOLK's (or its number); paint(spec, cb): the picture of the face, flat,
@@ -743,6 +745,10 @@ export class Portrait {
     yield;
     const B = baseHead();
     const H = headOf(this.spec);
+    // (R32, the owner: "on the computer the start sticks". Counted in the opening film: a face's pieces between its pauses took
+    // up to 25 ms - one of them in a frame was a frame of the film 40 ms long. Now a pause after each heavy piece: its head,
+    // its eyes, its normals, its neck's - each frame of it a few milliseconds)
+    yield;
     const n = M.n;
     // the head's points as theirs, then the teeth, the tongue and the eyes after them
     const pos = Array.from(H.pos);
@@ -796,6 +802,7 @@ export class Portrait {
       }
       for (const v of g.index.array) idx.push(base + v);
     }
+    yield;
     // (characters round) the neck, part 7: the head's own edge carried on down into the collar
     // (render/folkshapes.js neckOf - the same as the city's way of drawing them), made in the neck's
     // frame and bent in the graphics card (portraitMove) - so the face and the neck are one skin: one
@@ -804,6 +811,7 @@ export class Portrait {
     hg.setAttribute('position', new THREE.Float32BufferAttribute(H.pos, 3));
     hg.setIndex(Array.from(H.idx));
     hg.computeVertexNormals();
+    yield;
     // (neckOf evens out the ring's normals, the head's side and the neck's alike: kept for the head)
     const hn = hg.attributes.normal.array;
     const NK = neckOf(H, hn, this.spec);
@@ -835,6 +843,7 @@ export class Portrait {
     geo.setAttribute('aMouth', new THREE.Float32BufferAttribute(mouth, 1));
     geo.setAttribute('aId', new THREE.Float32BufferAttribute(part.map((p) => (p === 0 || p === 7 ? 0 : p * 0.13)), 1));
     geo.setIndex(N > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
+    yield;
     geo.computeVertexNormals();
     // (the neck's own normals: at its top the head's, so the light runs on across the join)
     {
@@ -862,7 +871,11 @@ export class Portrait {
     // tongue; nothing for the eyes, which turn by themselves) and of its normal
     const W = 2048;
     const rows = Math.ceil((NA * N) / W);
-    const dp = new Float32Array(W * rows * 4);
+    // (R32: the points' moves are every face's (SHARED_POS): after the first they are made again in one scratch array - the same
+    // numbers - and not in 3 MB more of the memory for every face, thrown away at once: 72 faces made ahead on a computer)
+    const size = W * rows * 4;
+    const shared = SHARED_POS && SHARED_POS.N === N;
+    const dp = shared ? (DP_SCRATCH && DP_SCRATCH.length === size ? DP_SCRATCH : (DP_SCRATCH = new Float32Array(size))) : new Float32Array(size);
     const dn = new Float32Array(W * rows * 4);
     for (let c = 0; c < NA; c++) {
       for (let i = 0; i < n; i++) {

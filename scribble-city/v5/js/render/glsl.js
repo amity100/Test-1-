@@ -232,7 +232,11 @@ float sunShadow(vec3 wp, vec3 n) {
     vec2 q1 = vec2(0.6, 0.6);
     float b0 = 1.0;
     float b1 = 1.0;
-    if (uShadowStaticOn > 0.5) {
+    // (R32: the still city's map being drawn anew, after a cut - its far map meanwhile, render/pipeline.js updateStatic)
+    if (uShadowStaticOn > 1.5) {
+      b0 = sunShadowFar(wp, n);
+      b1 = b0;
+    } else if (uShadowStaticOn > 0.5) {
       vec4 scT = uShadowStaticMatrix * vec4(wp + n * 0.06, 1.0);
       vec3 sT = scT.xyz / scT.w * 0.5 + 0.5;
       float zT = sT.z - uShadowStaticBias;
@@ -253,7 +257,18 @@ float sunShadow(vec3 wp, vec3 n) {
   vec2 o1 = vec2(0.6, -0.6);
   vec2 o2 = vec2(-0.6, 0.6);
   vec2 o3 = vec2(0.6, 0.6);
-  if (uShadowStaticOn > 0.5) {
+  if (uShadowStaticOn > 1.5) {
+    // (R32: the still city's map being drawn anew over a few frames, after a cut or a camera that outran it: the city's far map
+    // meanwhile - coarser, never a hole and never another place's - render/pipeline.js updateStatic)
+    float a = sunShadowFar(wp, n);
+    if (a > 0.0) {
+      v += step(s.z - 0.0012, textureLod(uShadowMap, s.xy + o0 * t, 0.0).r);
+      v += step(s.z - 0.0012, textureLod(uShadowMap, s.xy + o1 * t, 0.0).r);
+      v += step(s.z - 0.0012, textureLod(uShadowMap, s.xy + o2 * t, 0.0).r);
+      v += step(s.z - 0.0012, textureLod(uShadowMap, s.xy + o3 * t, 0.0).r);
+      v *= a;
+    }
+  } else if (uShadowStaticOn > 0.5) {
     // what moves (around you, every frame) and the still city (its own bigger map, the same size
     // of texel on the same grid): in shadow where either one is in the way
     vec4 sc2 = uShadowStaticMatrix * vec4(wp + n * 0.06, 1.0);
