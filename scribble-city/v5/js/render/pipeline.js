@@ -1062,6 +1062,13 @@ export class Pipeline {
     this.steady = false;
     this.dyn = 1;
     this.dynMax = 1;
+    // (R30, the owner: "on the computer the game must not get stuck so much at its start". Counted at the opening: each step of the
+    // free pace's resolution (game.js loop) made every one of the drawing's pictures anew - some 130 MB at a time, several times in
+    // the first seconds (and the glow's, the mirror's). freeCorner: the free pace too draws in the corner of pictures made once,
+    // at the most it may be (maxScale) against cornerBase, as the steady pace does - the same picture, nothing made anew. main.js;
+    // ?realloc: as it was)
+    this.freeCorner = false;
+    this.cornerBase = 1;
     this.alloc = new THREE.Vector2(-1, -1);
     this.uvK = new THREE.Vector2(1, 1);
     this.uvLo = new THREE.Vector2();
@@ -1244,9 +1251,12 @@ export class Pipeline {
     r.getDrawingBufferSize(this.screen);
     // the picture: the screen's pixels at the drawing's scale. It is drawn at that, or (the smart
     // drawing) at taaFrac of it and put together over the frames
-    const ow = Math.max(2, Math.round(this.screen.x * this.scale));
-    const oh = Math.max(2, Math.round(this.screen.y * this.scale));
     const taa = this.taa;
+    const fc = this.freeCorner && !this.steady && !taa;
+    this._fc = fc;
+    const base = fc ? this.cornerBase : this.scale;
+    const ow = Math.max(2, Math.round(this.screen.x * base));
+    const oh = Math.max(2, Math.round(this.screen.y * base));
     const f = taa ? this.taaFrac : 1;
     const s = _s2.set(Math.max(2, Math.round(ow * f)), Math.max(2, Math.round(oh * f)));
     // (the steady pace, game/pace.js: the drawing's pictures made big enough for the most it may be,
@@ -1255,16 +1265,16 @@ export class Pipeline {
     // lost: no jumps)
     const nw = s.x;
     const nh = s.y;
-    const dm = this.steady ? Math.max(1, this.dynMax) : 1;
+    const dm = this.steady ? Math.max(1, this.dynMax) : fc ? Math.max(1, (this.maxScale || base) / base) : 1;
     const aw = dm > 1 ? Math.round(nw * dm) : nw;
     const ah = dm > 1 ? Math.round(nh * dm) : nh;
-    const d = this.steady ? this.dyn : 1;
+    const d = this.steady ? this.dyn : fc ? this.scale / base : 1;
     if (d !== 1) s.set(Math.min(aw, Math.max(2, Math.round(nw * d))), Math.min(ah, Math.max(2, Math.round(nh * d))));
     const k = s.x / ow;
     // (without the smart drawing the picture is the drawing itself, whatever its size)
     const kp = taa ? k : 1;
-    shared.uPR.value = r.getPixelRatio() * this.scale * k;
-    shared.uPRo.value = r.getPixelRatio() * this.scale * (taa ? 1 : k);
+    shared.uPR.value = r.getPixelRatio() * base * k;
+    shared.uPRo.value = r.getPixelRatio() * base * (taa ? 1 : k);
     shared.uPxK.value = kp;
     shared.uMipBias.value = Math.log2(kp);
     shared.uResolution.value.set(s.x, s.y);
@@ -2627,8 +2637,8 @@ export class Pipeline {
     // mirror whose size moved with the drawing's, a pixel or two a frame, would shimmer)
     const rt = this.reflRT;
     let k = 1;
-    if (this.steady) {
-      const want = Math.min(1, this.dyn) * (this.reflShare || 1);
+    if (this.steady || this._fc) {
+      const want = Math.min(1, this.steady ? this.dyn : this.scale / this.cornerBase) * (this.reflShare || 1);
       k = this.reflK || 1;
       if (Math.abs(want - k) > 0.09) k = Math.min(1, Math.max(0.25, Math.round(want * 8) / 8));
     }
@@ -2821,7 +2831,7 @@ export class Pipeline {
     ink.uTaa.value = taa ? 1 : 0;
     ink.uBoilPrev.value = this.boilPrev;
     if (T) T.begin('ink');
-    this.pass(this.steady ? this.mInkD : this.mInk, this.inkRT);
+    this.pass(this.steady || this._fc ? this.mInkD : this.mInk, this.inkRT);
     if (T) T.end();
     const after = this.afterInk.children;
     let any = false;
@@ -2885,7 +2895,7 @@ export class Pipeline {
     if (T) T.begin('glow');
     this._glowSize = sw;
     // (the steady pace without the smart drawing: the picture is the drawing, in its corner)
-    this._corner = this.steady && !taa;
+    this._corner = (this.steady || this._fc) && !taa;
     const cur = this.drawGlow(src, sw);
     if (T) T.end();
     const f = this.mFinal.uniforms;
@@ -2896,7 +2906,8 @@ export class Pipeline {
     f.uSrcTexel.value.set(1 / sw.x, 1 / sw.y);
     let sharp = taa || this.scale < 0.99 ? 0.85 : 0.5;
     // (the steady pace: the picture sharpened more as it is made smaller, a little at a time)
-    if (this._corner) sharp = 0.5 + 0.35 * Math.min(1, Math.max(0, (0.99 - this.scale * this.dyn) / 0.09));
+    // (R30: the free pace in the corner sharpens as it always did)
+    if (this._corner && this.steady) sharp = 0.5 + 0.35 * Math.min(1, Math.max(0, (0.99 - this.scale * this.dyn) / 0.09));
     f.uSharp.value = sharp;
     f.uRainOn.value = taa && any ? 1 : 0;
     f.tRain.value = taa && any ? this.rainRT.texture : BLANK;
@@ -3288,7 +3299,7 @@ export class Pipeline {
       // (the program for each pen chosen again before the frame below is timed)
       this.drawMain();
     }
-    out.ink = time(() => this.pass(this.steady ? this.mInkD : this.mInk, this.inkRT));
+    out.ink = time(() => this.pass(this.steady || this._fc ? this.mInkD : this.mInk, this.inkRT));
     out.glow = time(() => this.drawGlow(this.mBright.uniforms.tSrc.value, this._glowSize));
     out.final = time(() => this.pass(this.finalMat(), null));
     out.frame = time(() => this.render(center));
@@ -3361,7 +3372,7 @@ export class Pipeline {
           this.wallsFirst = wf;
         }
       } else if (key === 'pens') out = this.deferred ? time(() => this.drawPens()) : undefined;
-      else if (key === 'ink') out = time(() => this.pass(this.steady ? this.mInkD : this.mInk, this.inkRT));
+      else if (key === 'ink') out = time(() => this.pass(this.steady || this._fc ? this.mInkD : this.mInk, this.inkRT));
       else if (key === 'glow') out = this._glowSize ? time(() => this.drawGlow(this.mBright.uniforms.tSrc.value, this._glowSize)) : undefined;
       else if (key === 'final') out = time(() => this.pass(this.finalMat(), null));
       else if (key === 'frame') out = time(() => this.render(center));
