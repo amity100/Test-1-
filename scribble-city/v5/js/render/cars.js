@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { makeSurface, srgb, lin3, LAYERS, mergedSurface, penRow, sortDefines } from './materials.js';
-import { motion, motionRows, bindMotion, rowsOf } from './motion.js';
+import { motion, motionRows, bindMotion, rowsOf, sameAsLast } from './motion.js';
 import { GFX } from '../core/util.js';
 import { lathe, rod, pipe } from '../game/armkit.js';
 
@@ -924,6 +924,8 @@ class Pool {
       const rg = at._rg || (at._rg = { start: 0, count: 0 });
       rg.start = 0;
       rg.count = Math.max(1, this.n) * at.itemSize;
+      // (R31: not the places - they move; the rest only when it changed - render/motion.js sameAsLast)
+      if (i > 0 && sameAsLast(at, rg.count)) continue;
       at.clearUpdateRanges();
       at.updateRanges.push(rg);
       at.needsUpdate = true;

@@ -591,16 +591,6 @@ async function boot() {
     game.loadSteps = loadT;
     // (R28: the whole still city drawn once behind the loading page - render/pipeline.js preroll; ?nopreroll: as it was)
     // (a computer's: what it is for is Direct3D's first draw; on a phone it would only lengthen the loading)
-    // (R31, a phone: the same, light - every piece up to the card, drawn into 4 x 4 pixels - render/pipeline.js uploadAll; ?noupload)
-    if (GFX.phone && !params.has('noupload')) {
-      try {
-        game.update(1 / 60);
-        pipe.uploadAll();
-      } catch (e) {
-        console.warn('uploadAll', e);
-      }
-      mark('pieces up');
-    }
     if (!params.has('nopreroll') && !GFX.phone) {
       try {
         game.update(1 / 60);

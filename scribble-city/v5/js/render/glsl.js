@@ -487,8 +487,9 @@ vec3 drawPens(vec2 p, vec2 dpx, vec2 dpy, vec3 lit, vec3 shade, float light, flo
     float seed = 11.0;
     float lenK = 1.0;
     if (i == 1) {
-      // (R31, a phone's tier 3: the cross-strokes only on what is near - beyond some 30 m the shade is the main pen's and the dark ink's)
-      if (uTier > 2.5 && far > 0.12) continue;
+      // (R31, a phone's tier 3: no cross-strokes - the shade is the main pen's and the dark ink's. Farther than some 30 m the phone's
+      // light version had them out already (uPenLite 2); this is the near ones: a third of a near pixel's pens)
+      if (uTier > 2.5) continue;
       a = ang + 0.62 * spread;
       gap = 4.6;
       seed = 23.0;

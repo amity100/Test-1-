@@ -115,7 +115,7 @@ export class FolkAtlas {
     this.wait = 0;
     this.dirty = new Set();
     // (R31: an atlas's smaller copies made again at most this often, ms - update)
-    this.mipEvery = typeof location !== 'undefined' && /[?&]mipeach/.test(location.search) ? 0 : touch ? 3000 : 2000;
+    this.mipEvery = typeof location !== 'undefined' && /[?&]mipeach/.test(location.search) ? 0 : touch ? 3000 : 0;
     this.renderer = null;
     this.id = arts.length;
     arts.push(this);
@@ -202,7 +202,7 @@ export class FolkAtlas {
     const gl = r.getContext();
     // (R31, the owner: "at the start it gets stuck a lot" - on the computer and on the phone. Every frame a picture of somebody came
     // in, the whole of its atlas (up to 4096 across) had its smaller copies made again on the card: some 500 pictures in the first
-    // minutes, a big atlas's copies each time. Now one atlas a frame, each at most once every mipEvery ms - the new picture is seen
+    // minutes, a big atlas's copies each time. Now on a phone one atlas a frame, each at most once every mipEvery ms (a computer as it was) - the new picture is seen
     // at once up close, and from far off a moment later. ?mipeach: as it was)
     const now = performance.now();
     const every = this.mipEvery;

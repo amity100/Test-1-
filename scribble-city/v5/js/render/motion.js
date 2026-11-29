@@ -88,3 +88,29 @@ export function bindMotion(mesh, own) {
     mat.uniformsNeedUpdate = true;
   };
 }
+
+// (R31, the phone's report: the drawing sent 12-14 ms of a frame. Counted on a phone's frame: 277 buffer updates, 192 of them each
+// kind of figure's and car's colours - and the cars' dents, their part numbers - sent again every frame as they were. Now an attribute
+// whose values are the same as last frame's is not sent: the instances' places still are, every frame. ?sendall: as it was)
+const SEND_ALL = typeof location !== 'undefined' && /[?&]sendall/.test(location.search);
+export function sameAsLast(at, count) {
+  if (SEND_ALL) return false;
+  const a = at.array;
+  let p = at._last;
+  if (!p || p.length < count) {
+    p = at._last = new Float64Array(Math.max(count, a.length));
+    p.set(a.subarray(0, count));
+    at._lastN = count;
+    return false;
+  }
+  let same = at._lastN === count;
+  for (let i = 0; i < count; i++) {
+    const v = a[i];
+    if (p[i] !== v) {
+      same = false;
+      p[i] = v;
+    }
+  }
+  at._lastN = count;
+  return same;
+}
