@@ -114,6 +114,8 @@ export class FolkAtlas {
     this.todo = [];
     this.wait = 0;
     this.dirty = new Set();
+    // (R31: an atlas's smaller copies made again at most this often, ms - update)
+    this.mipEvery = typeof location !== 'undefined' && /[?&]mipeach/.test(location.search) ? 0 : touch ? 3000 : 2000;
     this.renderer = null;
     this.id = arts.length;
     arts.push(this);
@@ -198,14 +200,40 @@ export class FolkAtlas {
     if (!this.dirty.size) return;
     const r = this.renderer;
     const gl = r.getContext();
+    // (R31, the owner: "at the start it gets stuck a lot" - on the computer and on the phone. Every frame a picture of somebody came
+    // in, the whole of its atlas (up to 4096 across) had its smaller copies made again on the card: some 500 pictures in the first
+    // minutes, a big atlas's copies each time. Now one atlas a frame, each at most once every mipEvery ms - the new picture is seen
+    // at once up close, and from far off a moment later. ?mipeach: as it was)
+    const now = performance.now();
+    const every = this.mipEvery;
+    let did = false;
     for (const t of this.dirty) {
       const p = r.properties.get(t);
-      if (!p.__webglTexture) continue;
+      if (!p.__webglTexture) {
+        this.dirty.delete(t);
+        continue;
+      }
+      if (every > 0 && (did || now - (t.__mipAt || 0) < every)) continue;
       r.state.activeTexture(gl.TEXTURE0);
       r.state.bindTexture(gl.TEXTURE_2D, p.__webglTexture);
       gl.generateMipmap(gl.TEXTURE_2D);
+      t.__mipAt = now;
+      this.dirty.delete(t);
+      did = true;
     }
-    this.dirty.clear();
+  }
+
+  // (R31) the atlases up to the graphics card while the game loads - their plain colours - instead of the first time somebody is
+  // drawn with them, in the middle of the opening (the whole of a big picture at once). main.js
+  upload(r) {
+    for (const name of SETS) {
+      const t = this.tex[name];
+      try {
+        r.initTexture(t);
+      } catch (e) {
+        // (as it was: the first time it is drawn)
+      }
+    }
   }
 }
 

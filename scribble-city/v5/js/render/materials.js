@@ -298,13 +298,15 @@ export function setLampK(k) {
 // lamps nearest instead of twelve 5 ms of a 63 ms drawing, the sun's shadow looked up once a map 4 ms (twice here: once made thin shadows black and blocky). The lamps fade in and
 // out at the edge of the six as they did at the edge of the twelve: nothing pops. on: main.js, a phone; ?notier: as it was)
 // (auto: game/game.js applyDetail - a computer that cannot keep up takes the tier too, while it cannot)
-export const tier = { on: false, auto: false, lamps: 6 };
+// (R31, the owner: "make a big change on the phone so it runs smoothly - lower the quality": deep, tier 3 - the cross-strokes only on what
+// is near, render/glsl.js drawPens; main.js, a phone; ?phone30: as it was)
+export const tier = { on: false, auto: false, lamps: 6, deep: false };
 
 export function pickLights(cam) {
   const tierOn = (tier.on || tier.auto) && !GFX.off;
   // (2: a phone's own - the finishing passes lighter too, render/pipeline.js INK_FRAG, render/glsl.js drawPens; 1: a computer
   // that cannot keep up - the lamps and the sun's shadow only)
-  shared.uTier.value = tierOn ? (tier.on ? 2 : 1) : 0;
+  shared.uTier.value = tierOn ? (tier.on ? (tier.deep ? 3 : 2) : 1) : 0;
   const MAXN = tierOn ? Math.min(MAX_LIGHTS, tier.lamps) : MAX_LIGHTS;
   const cx = cam ? cam.x : 0;
   const cz = cam ? cam.z : 0;

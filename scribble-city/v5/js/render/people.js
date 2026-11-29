@@ -1766,6 +1766,8 @@ export class PersonRenderer {
   // (the graphics card's: the city's people's pictures are written straight into their atlases)
   setRenderer(r) {
     this.atlas.renderer = r;
+    // (R31: the atlases up now, while the game loads - render/heroart.js upload; ?atlaslate: as it was, the first time drawn)
+    if (!(typeof location !== 'undefined' && /[?&]atlaslate/.test(location.search))) this.atlas.upload(r);
     setTimeout(() => this.warmPortraits(), 1500);
   }
 

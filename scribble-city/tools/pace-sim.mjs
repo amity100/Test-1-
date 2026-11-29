@@ -41,6 +41,9 @@ const CASES = {
   owner30: { hz: 60, cpu: 25, gpu: 27, pix: 0.85, mode: '30', lo: 0.9, hi: 1.167 },
   owner30lo: { hz: 60, cpu: 25, gpu: 27, pix: 0.85, mode: '30', lo: 0.8, hi: 1.167 },
   owner30cpu: { hz: 60, cpu: 20, gpu: 27, pix: 0.85, mode: '30', lo: 0.9, hi: 1.167 },
+  // (R31: its own size 1.25 - the card 35 x (0.85 x (1.25/1.75)^2 + 0.15) = 20 ms before the lighter pens - up to 1.5, down to 1.0)
+  owner31: { hz: 60, cpu: 25, gpu: 20, pix: 0.85, mode: '30', lo: 0.8, hi: 1.2 },
+  owner31hot: { hz: 60, cpu: 25, gpu: 20, pix: 0.85, mode: '30', lo: 0.8, hi: 1.2, load: (t) => 1 + Math.min(1, t / 40) * 0.5 },
   owner28hot: { hz: 60, cpu: 25, gpu: 35, pix: 0.85, mode: '30', lo: 0.943, hi: 1.143, load: (t) => 1 + Math.min(1, t / 40) * 0.5 },
   owner30hot: { hz: 60, cpu: 25, gpu: 27, pix: 0.85, mode: '30', lo: 0.9, hi: 1.167, load: (t) => 1 + Math.min(1, t / 40) * 0.5 },
   weakOld: { hz: 60, cpu: 15, gpu: 120, pix: 0.53, mode: '30', lo: 0.7, queue: true, stamp: true, old: true },

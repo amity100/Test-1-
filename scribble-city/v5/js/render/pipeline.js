@@ -1544,6 +1544,42 @@ export class Pipeline {
     return n;
   }
 
+  // (R31, a phone - the owner: "at the start it gets stuck a lot". While loading only the shaders were made: every piece of the
+  // city went up to the graphics card the first time a frame drew it - in the opening's first frames. Now, while loading, the whole
+  // still city and what moves drawn once - none of it left out for being far or out of view - into a picture of 4 x 4 pixels: its
+  // buffers up to the card, almost nothing for it to paint. main.js; ?noupload: as it was)
+  uploadAll() {
+    const r = this.r;
+    const keep = [];
+    const chunk = /^-?\d+_-?\d+(#\d+)?$/;
+    this.scene.traverse((o) => {
+      if (!o.isMesh && !o.isInstancedMesh && !o.isLine && !o.isPoints) return;
+      keep.push(o, o.visible, o.frustumCulled);
+      o.frustumCulled = false;
+      if (!o.visible && o.parent && o.parent.name === 'city' && (chunk.test(o.name) || o.name === 'whole' || o.name === 'big')) o.visible = true;
+    });
+    if (!this._upRT) this._upRT = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true });
+    const was = r.getRenderTarget();
+    const ac = r.autoClear;
+    let n = 0;
+    try {
+      r.setRenderTarget(this._upRT);
+      r.autoClear = true;
+      r.render(this.scene, this.camera);
+      n = keep.length / 3;
+    } catch (err) {
+      console.warn('uploadAll failed', err);
+    } finally {
+      r.setRenderTarget(was);
+      r.autoClear = ac;
+      for (let i = 0; i < keep.length; i += 3) {
+        keep[i].visible = keep[i + 1];
+        keep[i].frustumCulled = keep[i + 2];
+      }
+    }
+    return n;
+  }
+
   // (11.5, main.js: once the game's people, cars and the rest are there, while the page still says
   // the pens are being made ready) Every shader the frames will draw with, made now and not by the
   // first frames that use them - on Windows a second or more each, the picture standing still, and
