@@ -14,7 +14,6 @@ import { worldSay } from '../ui/freedraw.js';
 import { gearGone, parGone, isEarly } from './drawlock.js';
 
 import { tr } from '../core/lang.js';
-import { DRAWN_FIRST } from './finds.js';
 // (ROADMAP 11.25) The part pen: a category said, a thing drawn - the game knows which of them.
 //
 // The pen out in the car, a row of three: a weapon, something it can do, protection. Over it, what
@@ -1258,11 +1257,6 @@ export class PartPen {
     const T = g.tray;
     const v = g.player.inVehicle;
     if (!T || !v || !T.attach) return false;
-    // (R33: one that is drawn once first - the wings: their card opened, drawn over their lines, and on the ride)
-    if (!T.knows(id) && DRAWN_FIRST.has(id) && T.trace) {
-      T.attach(id, { wheel: true });
-      return false;
-    }
     if (!T.knows(id)) {
       g.hud.toast(tr(`${ITEMS[id] ? ITEMS[id].name : id}: עוד לא שלכם — ציירו אותו על הרכב פעם אחת`, `${ITEMS[id] ? ITEMS[id].name : id}: not yours yet — draw it on the ride once`), 'info', 2.6);
       g.audio.play('click', 0.3);

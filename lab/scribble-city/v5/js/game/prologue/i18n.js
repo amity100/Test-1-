@@ -19,7 +19,7 @@ const OBJ_HE = {
   'Open the pen and draw the <b>turbo</b> on the car - once, and it is yours': 'פתחו את העט וציירו את <b>הטורבו</b> על המכונית - פעם אחת, והוא שלכם',
   'Open the pen and tap the <b>turbo</b> - you drew it, it is yours': 'פתחו את העט ולחצו על <b>הטורבו</b> - ציירתם אותו, הוא שלכם',
   'Open the pen and tap <b>wings</b> - they are yours already': 'פתחו את העט ולחצו על <b>כנפיים</b> - הן כבר שלכם',
-  'Draw the <b>wings</b> - they are not yours yet': 'ציירו את <b>הכנפיים</b> - הן עוד לא שלכם',
+  'Draw the <b>wings</b> on the car - they are not yours yet': 'ציירו את <b>הכנפיים</b> על המכונית - הן עוד לא שלכם',
   'Fly! Speed up, then <b>take off</b>': 'טוסו! האיצו, ואז <b>המריאו</b>',
   'Take a <b>round</b> over the city': 'עשו <b>סיבוב</b> מעל העיר',
   'Now bring it <b>down</b> on a street': 'עכשיו <b>נחתו</b> ברחוב',

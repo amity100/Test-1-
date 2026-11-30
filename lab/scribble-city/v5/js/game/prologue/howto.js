@@ -33,11 +33,11 @@ function kitHe(key, touch) {
     case 'drawWings':
       return {
         step: 5, of: OF, title: 'מציירים את הכנפיים',
-        say: 'הכנפיים עוד לא שלכם. ציירו אותן פעם אחת מעל הקווים של השרטוט - כמו שרטוט שמוצאים על קיר - ומאז הן בעט, בנגיעה.',
+        say: 'הכנפיים עוד לא שלכם. פתחו את העט וציירו אותן באוויר, מעל המכונית, על הקווים המקווקווים - ומאז הן בעט, בנגיעה.',
         lines: T
-          ? [['אצבע על הקו המקווקו', 'מעבירים לאורך כל הקווים'], ['הפס הירוק מתמלא', 'והכנפיים על המכונית']]
-          : [['גוררים עם העכבר', 'לאורך הקווים המקווקווים'], ['הפס הירוק מתמלא', 'והכנפיים על המכונית']],
-        tip: 'העיר מאטה כשמציירים.',
+          ? [['כפתור העיפרון', 'פותח את העט'], ['אצבע על הקווים המקווקווים', 'כנף, תושבת, כנף'], ['▶ לנסוע', 'והכנפיים על המכונית']]
+          : [['Q', 'פותח את העט'], ['גוררים עם העכבר על הקווים', 'כנף, תושבת, כנף'], ['Enter', 'והכנפיים על המכונית']],
+        tip: 'העיר מאטה כשהעט פתוח.',
       };
     case 'fly':
       return {
@@ -122,11 +122,11 @@ function kitEn(key, touch) {
     case 'drawWings':
       return {
         step: 5, of: OF, title: 'Draw the wings',
-        say: 'The wings are not yours yet. Draw them once over the blueprint\'s lines - like a page found on a wall - and from then on they are in the pen, at a tap.',
+        say: 'The wings are not yours yet. Open the pen and draw them in the air, over the car, along the dashed lines - and from then on they are in the pen, at a tap.',
         lines: T
-          ? [['A finger on the dashed line', 'go along all the lines'], ['The green bar fills', 'and the wings are on the car']]
-          : [['Drag with the mouse', 'along the dashed lines'], ['The green bar fills', 'and the wings are on the car']],
-        tip: 'The city slows down while you draw.',
+          ? [['Pencil button', 'opens the pen'], ['A finger along the dashed lines', 'wing, mount, wing'], ['▶ Drive', 'and the wings are on the car']]
+          : [['Q', 'opens the pen'], ['Drag the mouse along the lines', 'wing, mount, wing'], ['Enter', 'and the wings are on the car']],
+        tip: 'The city slows down while the pen is open.',
       };
     case 'fly':
       return {
