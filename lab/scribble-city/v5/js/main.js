@@ -59,9 +59,15 @@ window.addEventListener('unhandledrejection', (e) => fatal(e.reason));
 // until this one runs)
 const loadT = [['modules', Math.round(performance.now())]];
 let loadAt = performance.now();
+// (R35) and how long each step waited for the graphics card itself (gpuBreath): [step, ms, waited ms, longest wait, waits that ran
+// out at a second] - the real card's own numbers, on F3 (game/perf.js loadLine)
+const gpuW = { ms: 0, max: 0, capped: 0 };
 function mark(name) {
   const now = performance.now();
-  loadT.push([name, Math.round(now - loadAt)]);
+  const row = [name, Math.round(now - loadAt)];
+  if (gpuW.ms) row.push(Math.round(gpuW.ms), Math.round(gpuW.max), gpuW.capped);
+  loadT.push(row);
+  gpuW.ms = gpuW.max = gpuW.capped = 0;
   loadAt = now;
 }
 
@@ -171,7 +177,8 @@ async function uploadGradually(renderer, group, step, kit = uploadKit()) {
       g.setDrawRange(0, 0);
       budget += bytes(g);
     }
-    if (budget > 16e6 || i === list.length - 1) {
+    // (R35: 8 MB a go, not 16 - counted, a go then reached 32 MB, sent while the card's whole picture waited)
+    if (budget > 8e6 || i === list.length - 1) {
       try {
         renderer.setRenderTarget(rt);
         renderer.render(sc, cam);
@@ -184,7 +191,7 @@ async function uploadGradually(renderer, group, step, kit = uploadKit()) {
       sc.clear();
       budget = 0;
       progress(step, (i + 1) / list.length);
-      await new Promise((r) => setTimeout(r, 0));
+      await gpuBreath(0);
     }
   }
   rt.dispose();
@@ -219,6 +226,37 @@ async function loadFonts() {
 }
 
 const frame = () => new Promise((r) => setTimeout(r, 10));
+// (R35) a breath that waits for the graphics card itself: a task's end is only where its work was handed over - five parts handed over
+// in 60 ms reach the card all at once all the same. A fence after them, looked at from a timer till the card has done them (at most a
+// second, then on as before), then a gap of its own (gap ms)
+let gpuGL = null;
+async function gpuBreath(gap = 10) {
+  const gl = gpuGL;
+  if (gl && gl.fenceSync) {
+    let s = null;
+    try {
+      s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const t0 = performance.now();
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 2));
+        const st = gl.clientWaitSync(s, 0, 0);
+        if (st !== gl.TIMEOUT_EXPIRED) break;
+        if (performance.now() - t0 > 1000) {
+          gpuW.capped++;
+          break;
+        }
+      }
+      const w = performance.now() - t0;
+      gpuW.ms += w;
+      gpuW.max = Math.max(gpuW.max, w);
+    } catch (e) {
+      // (as before: the timer alone)
+    }
+    if (s) gl.deleteSync(s);
+  }
+  await new Promise((r) => setTimeout(r, gap));
+}
 
 async function boot() {
   const touch = isTouchDevice();
@@ -235,6 +273,7 @@ async function boot() {
 
   const low = touch || params.has('low');
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('test') });
+  gpuGL = renderer.getContext();
   // the screen at (up to) twice its CSS pixels; the drawing itself is made at its own scale of
   // that and brought up sharp (see Pipeline.scale), so a phone shows crisp lines
   const pr = Math.min(window.devicePixelRatio || 1, 2);
@@ -453,8 +492,10 @@ async function boot() {
   await frame();
   // the sun's view of the whole city, made once (the long evening shadows across every street)
   world.bakeShadows = () => pipe.bakeFarShadows(world.group, new THREE.Box3(new THREE.Vector3(-262, -1, -600), new THREE.Vector3(36, 95, 345)), low ? 2048 : 4096);
+  // (R35: the first one two slices at a time, a breath between - pipe.bakeFarGradually; ?wholepreroll: in one go, as it was)
   try {
-    world.bakeShadows();
+    if (params.has('wholepreroll')) world.bakeShadows();
+    else await pipe.bakeFarGradually(world.group, new THREE.Box3(new THREE.Vector3(-262, -1, -600), new THREE.Vector3(36, 95, 345)), low ? 2048 : 4096, gpuBreath);
   } catch (err) {
     console.warn('shadow bake failed', err);
   }
@@ -617,23 +658,54 @@ async function boot() {
     // (round 16: in the language chosen on the start screen - ui/startlang.js)
     applyStartLang();
   };
-  const run = () => {
+  // (R35, the owner: "it freezes the whole computer at the start". Counted here: this moment gave the graphics card, in one task of
+  // the page, the first frame's pictures made (350 MB), the catalog's two frames and the whole still city twice - twelve of the
+  // title's frames in one go, the whole computer's picture waiting for it. Now each its own task, a breath between, and the city
+  // a part at a time: pipe.prerollGradually. ?wholepreroll: as it was)
+  const whole = params.has('wholepreroll');
+  const run = async () => {
     mark('shaders ready');
-    if (catalog) warmCatalog(game, catalog);
+    const cv = renderer.domElement;
+    const vis = cv.style.opacity;
+    const box = cv.parentElement;
+    const boxBg = box ? box.style.background : '';
+    // (what is drawn meanwhile is not a picture to be seen - a part of the city - should the loading page be gone already: black
+    // behind it, as the canvas was before anything was drawn in it)
+    if (!whole) {
+      cv.style.opacity = '0';
+      if (box) box.style.background = '#000';
+    }
+    if (!whole) {
+      try {
+        game.update(1 / 60);
+        game.renderFrame();
+      } catch (e) {
+        console.warn('first frame', e);
+      }
+      await gpuBreath();
+    }
+    if (catalog) await warmCatalog(game, catalog, !whole);
     // (and shown with the frame's numbers, F3: game/perf.js - the whole of it from the page's start)
     game.loadSteps = loadT;
     // (R28: the whole still city drawn once behind the loading page - render/pipeline.js preroll; ?nopreroll: as it was)
     // (a computer's: what it is for is Direct3D's first draw; on a phone it would only lengthen the loading)
     if (!params.has('nopreroll') && !GFX.phone) {
       try {
-        game.update(1 / 60);
-        game.renderFrame();
-        if (game.lastCenter) pipe.preroll(game.lastCenter);
+        if (whole) {
+          game.update(1 / 60);
+          game.renderFrame();
+          if (game.lastCenter) pipe.preroll(game.lastCenter);
+        } else {
+          await gpuBreath();
+          if (game.lastCenter) game.prerollParts = await pipe.prerollGradually(game.lastCenter, gpuBreath);
+        }
       } catch (e) {
         console.warn('preroll', e);
       }
       mark('first draws');
     }
+    cv.style.opacity = vis;
+    if (box) box.style.background = boxBg;
     game.loadTotal = Math.round(performance.now());
     game.loop();
     if (params.has('autostart')) game.start();
@@ -653,7 +725,7 @@ async function boot() {
   if (params.has('test') || params.has('autostart')) {
     await shadersReady(renderer, allProgs);
     open();
-    run();
+    await run();
     if (!params.has('autostart')) game.showContinue();
     return;
   }
@@ -720,7 +792,7 @@ function penCatalog(world, pipe) {
 // (ROADMAP 11.47) the catalog drawn once in the frame's own passes - a speck of each pen just in
 // front of the camera, behind the loading page: some graphics cards finish a shader only when it is
 // first drawn with, and for each kind of picture it is drawn into
-function warmCatalog(game, catalog) {
+async function warmCatalog(game, catalog, apart) {
   const cam = game.camera;
   cam.updateMatrixWorld();
   const fwd = cam.getWorldDirection(new THREE.Vector3());
@@ -738,9 +810,12 @@ function warmCatalog(game, catalog) {
     m.visible = true;
     if (m.geometry && m.geometry.instanceCount === 0) m.geometry.instanceCount = 1;
   }
+  // (R35: the two a breath apart - together they were 3 million triangles at once)
   try {
     game.renderFrame();
+    if (apart) await gpuBreath();
     game.renderFrame();
+    if (apart) await gpuBreath();
   } catch (e) {
     console.warn('pen catalog warm failed', e);
   }
@@ -805,15 +880,34 @@ async function picturesUp(renderer, scene) {
     if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(look);
   });
   const list = [...texs];
+  // (R35: and never more than about 24 MB of them between two breaths - counted, a breath by the clock alone let 180 MB go up at once)
+  const size = (t) => {
+    const im = t.image;
+    if (!im) return 0;
+    if (im.data && im.data.byteLength) return im.data.byteLength;
+    const w = im.width || im.videoWidth || 0;
+    const h = im.height || im.videoHeight || 0;
+    return w * h * 4 * (im.depth || 1) * (t.generateMipmaps ? 1.34 : 1);
+  };
+  let sent = 0;
   for (let i = 0; i < list.length; i++) {
     try {
       renderer.initTexture(list[i]);
     } catch (e) {
       // (it goes up when it is first drawn, as before)
     }
+    sent += size(list[i]);
     progress('pictures', (i + 1) / list.length);
+    if (sent > 24e6) {
+      sent = 0;
+      await gpuBreath(0);
+      continue;
+    }
     const b = breathe('pictures');
-    if (b) await b;
+    if (b) {
+      sent = 0;
+      await b;
+    }
   }
 }
 
