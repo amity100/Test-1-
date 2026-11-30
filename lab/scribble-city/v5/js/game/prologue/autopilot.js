@@ -485,7 +485,16 @@ export class Autopilot {
       if (this.since('wpen') > 2.4 && this.P.wingPts && !window.__holdWings && (this.since('wings') < 0 || this.since('wings') > 4)) {
         this.did.wings = g.time;
         // (R33: each part of them its own stroke, as a hand draws them)
-        if (this.P.wingStrokes) for (const L of this.P.wingStrokes) this.drawLine(L);
+        // (?wingscale: drawn smaller than the lines, as a hurried finger might - the tests' own)
+        const ws = +(new URLSearchParams(location.search).get('wingscale') || 1);
+        const sc = (S) => {
+          if (ws === 1) return S;
+          const a = [].concat(...S);
+          const cx = a.reduce((q, p) => q + p[0], 0) / a.length;
+          const cy = a.reduce((q, p) => q + p[1], 0) / a.length;
+          return S.map((L) => L.map(([x, y]) => [cx + (x - cx) * ws, cy + (y - cy) * ws]));
+        };
+        if (this.P.wingStrokes) for (const L of sc(this.P.wingStrokes)) this.drawLine(L);
         else this.drawLine(this.P.wingPts);
         // (and made, as a player does: ▶ / Enter - the pen's own finishing of what is drawn on the car)
         setTimeout(() => {

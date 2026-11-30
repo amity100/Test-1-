@@ -137,15 +137,17 @@ try {
 // needs them all at once (the sun's view of the whole city, next): each drawn once, alone, by a
 // stand-in sharing its geometry into a speck of a picture - its buffers up on the card - some 16 MB
 // a breath. All at once they held the card, and the computer with it, for seconds
-async function uploadGradually(renderer, group, step) {
+// (R34: what it draws with - made before the city's pens are asked for, so that its shader is first in the card's line)
+function uploadKit() {
+  return { rt: new THREE.WebGLRenderTarget(4, 4), sc: new THREE.Scene(), basic: new THREE.MeshBasicMaterial(), cam: new THREE.OrthographicCamera(-1e6, 1e6, 1e6, -1e6, -1e6, 1e6) };
+}
+
+async function uploadGradually(renderer, group, step, kit = uploadKit()) {
   const list = [];
   group.traverse((o) => {
     if ((o.isMesh || o.isLineSegments || o.isPoints) && o.geometry && o.geometry.attributes && o.geometry.attributes.position) list.push(o);
   });
-  const rt = new THREE.WebGLRenderTarget(4, 4);
-  const sc = new THREE.Scene();
-  const basic = new THREE.MeshBasicMaterial();
-  const cam = new THREE.OrthographicCamera(-1e6, 1e6, 1e6, -1e6, -1e6, 1e6);
+  const { rt, sc, basic, cam } = kit;
   const keep = renderer.getRenderTarget();
   // (drawn with none of their points: three.js sends a shape's buffers up as it is put in the
   // picture, before it looks how many of its points to draw - so the card is given the buffers and
@@ -380,7 +382,33 @@ async function boot() {
   // (the block 5th Street Garage stands on left empty for it: not in the lab, where the prologue's
   // pieces are not built - game/prologue/carpark.js)
   const vacate = !params.has('lab') && !window.SC_LAB;
-  const world = await buildCity(scene, params.has('classic') ? { low, breathe } : { low, extra, neonRows: 56, roofs: true, glass: true, fences: false, vacate, breathe });
+  // (R34, the owner's word: "the computer must load much faster". On a computer whose card makes shaders alongside the page (Chrome
+  // on Direct3D) the city's pens were asked for only once the whole city was built - ten seconds here - and then waited for. Now
+  // asked for the moment their pens exist, before the first block: made while the city is built. ?latepens: as it was)
+  // (and first of all the plain pen the city goes up to the card with - uploadGradually: first in the card's line)
+  const up = uploadKit();
+  try {
+    const st = new THREE.Mesh(new THREE.BoxGeometry(), up.basic);
+    up.sc.add(st);
+    renderer.setRenderTarget(up.rt);
+    renderer.compile(up.sc, up.cam);
+    up.sc.clear();
+  } catch (e) {
+    // (no matter: as it was)
+  }
+  renderer.setRenderTarget(null);
+  let cityProgs = [];
+  const onMaterials = params.has('latepens') ? null : (M) => {
+    const cat = penCatalog({ ctx: { M } }, pipe);
+    if (!cat) return;
+    scene.add(cat);
+    try {
+      cityProgs = pipe.precompile() || [];
+    } finally {
+      scene.remove(cat);
+    }
+  };
+  const world = await buildCity(scene, params.has('classic') ? { low, breathe, onMaterials } : { low, extra, neonRows: 56, roofs: true, glass: true, fences: false, vacate, breathe, onMaterials });
   console.log('city built', Math.round(performance.now() - t0), 'ms', JSON.stringify(world.stats));
   mark('city');
   // (v5, ROADMAP 11.17) the mainland across the bay: built near you as you go (its far bodies
@@ -406,8 +434,11 @@ async function boot() {
   // the people are made - the card makes them alongside all that (where it can), and the wait for them at the end is that
   // much shorter. Asked for again later with the rest: the ones made now are there already)
   let earlyProgs = [];
+  // (R34: the plain pen the city goes up to the graphics card with (uploadGradually) asked for first - where the card makes shaders
+  // in a line, alongside the page (Chrome on Direct3D), it stood behind all the city's pens asked now, and the upload waited for
+  // all of them, the page held: counted with a slow card's line, 7 seconds of nothing. First, it is ready at once)
   try {
-    earlyProgs = pipe.precompile() || [];
+    earlyProgs = [...cityProgs, ...(pipe.precompile() || [])];
   } catch (e) {
     earlyProgs = [];
   }
@@ -415,7 +446,7 @@ async function boot() {
 
   // (ROADMAP 18.9: the city up on the graphics card a little at a time, first)
   setStatus(tr('מעלים את העיר…', 'Raising the city…'));
-  await uploadGradually(renderer, world.group, 'upload');
+  await uploadGradually(renderer, world.group, 'upload', up);
   mark('upload');
   setStatus(tr('השמש שוקעת על העיר…', 'The sun is setting over the city…'));
   progress('shadow', 0.1);

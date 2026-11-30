@@ -2380,6 +2380,15 @@ export class Prologue {
       this.lessonEnd = { ...(this.lessonEnd || {}), wings: ok ? 'drawn' : 'timeout' };
       // (drawn on the car by his own hand: his from now on, in the pen at a tap - game/finds.js learnParts is not on yet this early)
       if (ok && T.learnAll && !(T.store && T.store.learned && T.store.learned.wing)) T.learnAll(['wing']);
+      // (drawn too small to lift the car - a finger's quick little pair: put on again at the size that flies, and said so)
+      const v = g.player.inVehicle;
+      if (ok && v && v.fz && !v.fz.wingFly) {
+        const was = T.v;
+        T.v = v;
+        T.attach('wing', { force: true });
+        T.v = was;
+        g.hud.toast(tr('הכנפיים היו קטנות מדי כדי להמריא — הגדלנו אותן קצת', 'The wings were too small to take off — they were made a little bigger'), 'info', 3.5);
+      }
       if (ok) {
         g.hud.toast(tr('✦ הכנפיים שלכם — מעכשיו בעט, בנגיעה', '✦ The wings are yours — in the pen from now on, at a tap'), 'good', 3.5);
         if (g.audio) g.audio.play('magic', 0.5);
@@ -7062,7 +7071,8 @@ export class Prologue {
     const LOOP = 3.4;
     this.wingPts = null;
     this.wingStrokes = null;
-    document.body.classList.add('bt-tracing');
+    // (R34: only while the pen is open - css: a lesson let go half way never leaves the game's words hidden)
+    document.body.classList.add('pl-penwings');
     let sig = '';
     return {
       update: (drawing) => {
@@ -7112,7 +7122,7 @@ export class Prologue {
         el.remove();
         this.wingPts = null;
         this.wingStrokes = null;
-        document.body.classList.remove('bt-tracing');
+        document.body.classList.remove('pl-penwings');
       },
     };
   }

@@ -2241,7 +2241,8 @@ body.bt-open .toast { max-width: 46vw; }
 body.bt-open #toasts .toast:not(:last-child) { display: none; }
 body.paused .bt, body.paused .bt-stage, body.paused .bt-fx, body.paused .bt-trace, body.paused .bt-wheel { display: none !important; }
 /* (R33, the owner's word: room to draw, nothing over it - the game's and the guide's words away while a drawing is gone over) */
-body.bt-tracing #toasts, body.bt-tracing #pl-hint, body.bt-tracing #pl-obj, body.bt-tracing #pl-subs, body.bt-tracing .pro-teach:not(.pro-wings), body.bt-tracing .pro-thought, body.bt-tracing .pro-rclock, body.bt-tracing .pro-flydemo, body.bt-tracing .find-card { visibility: hidden !important; }
+body.bt-tracing #toasts, body.bt-tracing #pl-hint, body.bt-tracing #pl-obj, body.bt-tracing #pl-subs, body.bt-tracing .pro-teach:not(.pro-wings), body.bt-tracing .pro-thought, body.bt-tracing .pro-rclock, body.bt-tracing .pro-flydemo, body.bt-tracing .find-card,
+body.pl-penwings.fd-open #toasts, body.pl-penwings.fd-open #pl-hint, body.pl-penwings.fd-open #pl-subs, body.pl-penwings.fd-open .pro-thought, body.pl-penwings.fd-open .find-card { visibility: hidden !important; }
 
 @media (max-height: 460px) {
   .bt-chip { width: 76px; height: 74px; }
