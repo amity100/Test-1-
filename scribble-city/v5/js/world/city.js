@@ -40,6 +40,15 @@ export async function buildCity(scene, o = {}) {
   // (the service station's signs, ROADMAP 4.6, want a few more lines of it: not with ?classic)
   const neon = o.neonRows ? new NeonAtlas(4, o.neonRows) : new NeonAtlas();
   M.signNeon = makeSurface({ kind: 'neon', neonMask: true, vcolor: true, alphaTest: 0.5, emissive: new THREE.Color(2.0, 2.0, 2.0), line: 0.15, side: THREE.DoubleSide, noShadow: true });
+  // (R34: the city's pens known before a block of it is built - main.js asks the graphics card for their shaders now, to be made
+  // alongside the ten seconds of building, not after them)
+  if (o.onMaterials) {
+    try {
+      o.onMaterials(M);
+    } catch (e) {
+      // (as it was)
+    }
+  }
   // (v5, ROADMAP 11.17: the mainland across the bay, a city of its own; ?island=1: the island alone)
   const mainland = o.mainland !== undefined ? o.mainland : MAINLAND_ON && !o.classicCity;
   const ctx = {
