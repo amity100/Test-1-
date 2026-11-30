@@ -432,24 +432,6 @@ export class Autopilot {
       }
       return;
     }
-    // (R33: the wings drawn over their lines on the tray's card, as a hand would - every point of the guide)
-    if (/Draw the <b>wings<\/b> - they are not yours yet/.test(o)) {
-      this.set(0, 0);
-      const T = g.tray && g.tray.tracing;
-      if (T && !T.done && T.pts && !window.__holdTrace && (this.since('wtrace') < 0 || this.since('wtrace') > 4)) {
-        this.did.wtrace = g.time;
-        this.P.traceSeen = { id: T.id, n: T.guide.length, w: Math.round(T.w || 0), h: Math.round(T.h || 0) };
-        setTimeout(() => {
-          const T2 = g.tray.tracing;
-          if (!T2 || T2.done) return;
-          T2.strokes = T2.guide.map((L) => L.map(([x, y]) => [T2.ox + x * T2.k, T2.oy + y * T2.k]));
-          T2.hit = new Set(T2.pts.map((q, i) => i));
-          T2.cur = null;
-          g.tray.traceUp();
-        }, 1800);
-      }
-      return;
-    }
     // (R33: flown as a player would - up to the wings' takeoff speed (the test's car given it, as the ramp's lip is), ▲ to lift off,
     // round in a wide curve, climbing to about twenty metres; then down; with the turbo held for the lesson of the two together)
     if (c && /Speed up, then <b>take off<\/b>|Take a <b>round<\/b>|bring it <b>down<\/b>|Turbo and wings together/.test(o)) {
@@ -500,9 +482,15 @@ export class Autopilot {
         }
         return;
       }
-      if (this.since('wpen') > 2.4 && this.P.wingPts && (this.since('wings') < 0 || this.since('wings') > 4)) {
+      if (this.since('wpen') > 2.4 && this.P.wingPts && !window.__holdWings && (this.since('wings') < 0 || this.since('wings') > 4)) {
         this.did.wings = g.time;
-        this.drawLine(this.P.wingPts);
+        // (R33: each part of them its own stroke, as a hand draws them)
+        if (this.P.wingStrokes) for (const L of this.P.wingStrokes) this.drawLine(L);
+        else this.drawLine(this.P.wingPts);
+        // (and made, as a player does: ▶ / Enter - the pen's own finishing of what is drawn on the car)
+        setTimeout(() => {
+          if (F.isOpen && F.carOpen && F.group && F.group.length && !F.cur) F.finishGroup();
+        }, 900);
       }
       return;
     }

@@ -25,6 +25,8 @@ import { seatPlace } from '../vehicles.js';
 import { lang, tr } from '../../core/lang.js';
 import { objT, markT, thoughtT } from './i18n.js';
 import { KIT_READY } from '../finds.js';
+import { iconLines } from '../buildtray.js';
+import { ITEMS } from '../itemcat.js';
 
 // (v5, ROADMAP 18) THE LAST SUNSET - the game's prologue, directed.
 //
@@ -2368,67 +2370,26 @@ export class Prologue {
     // have them: draw them, as when he finds them on a wall; a big clear picture of the wings, the thing itself put on the car,
     // not a plane; room to draw") not his yet (game/finds.js DRAWN_FIRST): drawn over their lines on the tray's card, as a page
     // found on a wall is - then his, in the pen at a tap, and on the car)
-    const T = this.game.tray;
-    if (KIT_READY && T && T.trace && !(T.knows && T.knows('wing'))) {
-      this.lessonEnd = { ...(this.lessonEnd || {}), wings: yield* this.drawWings() };
+    // (R33, the owner's second word: "not on a page - drawn in the real world": the pen opened on the car, the wings drawn in
+    // the air over it, along their big dashed lines - whatever is drawn is the wings; on the car, his from then on: game/finds.js
+    // learnParts)
+    const g = this.game;
+    const T = g.tray;
+    if (KIT_READY && T && !(T.knows && T.knows('wing'))) {
+      const ok = yield* this.penLesson('wing', 'Draw the <b>wings</b> on the car - they are not yours yet', 'drawWings', (car) => this.teachWings(car, true));
+      this.lessonEnd = { ...(this.lessonEnd || {}), wings: ok ? 'drawn' : 'timeout' };
+      // (drawn on the car by his own hand: his from now on, in the pen at a tap - game/finds.js learnParts is not on yet this early)
+      if (ok && T.learnAll && !(T.store && T.store.learned && T.store.learned.wing)) T.learnAll(['wing']);
+      if (ok) {
+        g.hud.toast(tr('✦ הכנפיים שלכם — מעכשיו בעט, בנגיעה', '✦ The wings are yours — in the pen from now on, at a tap'), 'good', 3.5);
+        if (g.audio) g.audio.play('magic', 0.5);
+      }
       yield 0.4;
       return;
     }
     if (KIT_READY) this.lessonEnd = { ...(this.lessonEnd || {}), wings: (yield* this.penLesson('wing', 'Open the pen and tap <b>wings</b> - they are yours already', 'wings', null)) ? 'tapped' : 'timeout' };
     else yield* this.penLesson('wing', 'Open the pen and draw <b>wings</b> on the car', 'wings', (car) => this.teachWings(car));
     yield 0.4;
-  }
-
-  // (R33) the wings drawn over their lines on the tray's card (game/buildtray.js trace) - the card opened by itself, the car's
-  // world slowed while it is up (buildtray slow); let go, it is opened again; drawn - learned, and on the car at once
-  *drawWings(life = 150) {
-    const g = this.game;
-    const P = g.player;
-    const T = g.tray;
-    const onCar = () => !!(P.inVehicle && P.inVehicle.fuse && P.inVehicle.fuse.parts && P.inVehicle.fuse.parts.some((q) => q.item === 'wing'));
-    this.objective('Draw the <b>wings</b> - they are not yours yet');
-    this.howto('drawWings');
-    let t = 0;
-    let shut = -1;
-    let opened = 0;
-    let learnedAt = -1;
-    const open = () => {
-      opened++;
-      T.trace('wing', {
-        say: tr('ציירו את הכנפיים מעל הקווים — האצבע על הקו המקווקו, עד שהפס מתמלא. ואז הן שלכם, בעט ובנגיעה', 'Draw the wings over the lines — along the dashes, till the bar is full. Then they are yours, in the pen at a tap'),
-        then: () => {
-          learnedAt = t;
-          const v = P.inVehicle;
-          if (v) {
-            const was = T.v;
-            T.v = v;
-            T.attach('wing', {});
-            T.v = was;
-          }
-        },
-        onCancel: () => {
-          shut = t;
-        },
-      });
-    };
-    yield 0.6;
-    if (P.inVehicle) open();
-    yield () => {
-      t += this.dtR;
-      // (let go before it was drawn: again a moment later - the guide waits for it)
-      if (learnedAt < 0 && !T.tracing && shut >= 0 && t > shut + 2.5 && P.inVehicle && opened < 6) {
-        shut = -1;
-        open();
-      }
-      return (learnedAt >= 0 && t > learnedAt + 1.2) || t > life;
-    };
-    if (T.tracing) T.cancelTrace();
-    if (learnedAt < 0) return 'timeout';
-    if (!onCar() && P.inVehicle) T.attach('wing', { force: true });
-    g.hud.toast(tr('✦ הכנפיים שלכם — מעכשיו בעט, בנגיעה', '✦ The wings are yours — in the pen from now on, at a tap'), 'good', 3.5);
-    if (g.audio) g.audio.play('magic', 0.5);
-    yield 1.6;
-    return 'drawn';
   }
 
   // (R33, the owner's word: "the game tells him to fly with them and take a round over the city - and shows him how") the car's
@@ -7066,42 +7027,48 @@ export class Prologue {
   // (R27) the pencil that shows how wings are drawn on the car: the pen's own picture of them (game/itemcat.js wing - a
   // plane seen from above, its wings out to the sides) drawn round, upright, over the middle of the car as the screen has
   // it - clear of the pen's rows; its dashes left behind - a breath, and again; gone while the player draws
-  teachWings(car) {
+  teachWings(car, big = false) {
     const g = this.game;
-    const NS = 'http://www.w3.org/2000/svg';
     const el = document.createElement('div');
-    el.className = 'pro-teach';
-    el.innerHTML = '<svg><path class="tl"/><g class="tp"><path d="M12 2h38v12H12z" fill="#ffd23f" stroke="#1b1430" stroke-width="2"/><path d="M50 2h8v12h-8z" fill="#ff7ab8" stroke="#1b1430" stroke-width="2"/><path d="M12 2L1.5 8 12 14z" fill="#f3d7a8" stroke="#1b1430" stroke-width="2" stroke-linejoin="round"/><path d="M1.5 8l4.5-2.6v5.2z" fill="#1b1430"/></g></svg>';
+    el.className = 'pro-teach pro-wings';
+    el.innerHTML = '<svg><g class="gd"></g><path class="tl"/><g class="tp"><path d="M12 2h38v12H12z" fill="#ffd23f" stroke="#1b1430" stroke-width="2"/><path d="M50 2h8v12h-8z" fill="#ff7ab8" stroke="#1b1430" stroke-width="2"/><path d="M12 2L1.5 8 12 14z" fill="#f3d7a8" stroke="#1b1430" stroke-width="2" stroke-linejoin="round"/><path d="M1.5 8l4.5-2.6v5.2z" fill="#1b1430"/></g></svg>';
     if (!document.getElementById('pro-teach-css')) {
       const st = document.createElement('style');
       st.id = 'pro-teach-css';
       st.textContent = '.pro-teach{position:fixed;inset:0;z-index:60;pointer-events:none;transition:opacity .25s}.pro-teach.off{opacity:0}.pro-teach svg{width:100%;height:100%;overflow:visible}.pro-teach .tl{fill:none;stroke:#fff8ec;stroke-width:6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:14 12;filter:drop-shadow(0 0 4px #1b1430)}';
       document.head.appendChild(st);
     }
+    if (!document.getElementById('pro-wings-css')) {
+      const st = document.createElement('style');
+      st.id = 'pro-wings-css';
+      st.textContent = '.pro-wings .gd path{fill:rgba(127,200,255,.16);stroke:#fff8ec;stroke-width:4;stroke-dasharray:12 9;stroke-linejoin:round;filter:drop-shadow(0 0 3px #1b1430)}.pro-wings.dim{opacity:.55}.pro-wings.dim .tl,.pro-wings.dim .tp{display:none}';
+      document.head.appendChild(st);
+    }
     document.body.appendChild(el);
+    const gd = el.querySelector('.gd');
     const line = el.querySelector('.tl');
     const pen = el.querySelector('.tp');
-    // (the wings' outline, from the nose round the right wing, the tail, the left wing and back - centred on the icon's middle)
-    const shape = document.createElementNS(NS, 'path');
-    shape.setAttribute('d', 'M12 2 C13 2 13 4 13 6 V9 L22 13 V15 L13 13 V18 L16 20 V21 L12 20 L8 21 V20 L11 18 V13 L2 15 V13 L11 9 V6 C11 4 11 2 12 2 Z');
-    const probe = document.createElementNS(NS, 'svg');
-    probe.style.cssText = 'position:fixed;width:0;height:0;visibility:hidden';
-    probe.appendChild(shape);
-    document.body.appendChild(probe);
-    const N = 72;
-    const P0 = [];
-    const len = shape.getTotalLength();
-    for (let i = 0; i <= N; i++) {
-      const q = shape.getPointAtLength((i / N) * len);
-      P0.push([q.x - 12, q.y - 11.5]);
+    // (R33, the owner's word: "only the wings - the thing itself put on the car, not a plane": the pen's own picture of them,
+    // game/itemcat.js wing - the wings blueprint's lines, a wing each side of its mount)
+    const lines = iconLines(ITEMS.wing.icon);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const L of lines) for (const [x, y] of L) {
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     }
-    probe.remove();
+    const mx = (x0 + x1) / 2;
+    const my = (y0 + y1) / 2;
+    const all = [].concat(...lines);
     const t0 = performance.now();
-    const LOOP = 3.0;
+    const LOOP = 3.4;
     this.wingPts = null;
+    this.wingStrokes = null;
+    document.body.classList.add('bt-tracing');
+    let sig = '';
     return {
       update: (drawing) => {
-        el.classList.toggle('off', drawing);
+        // (R33: while drawn over, the lines stay - dimmed - and only the pencil goes)
+        if (big) el.classList.toggle('dim', drawing);
+        else el.classList.toggle('off', drawing);
         const cam = g.camera;
         const W = window.innerWidth;
         const Hh = window.innerHeight;
@@ -7110,22 +7077,33 @@ export class Prologue {
         const q = v3(car.pos.x, car.pos.y + roof + 0.4, car.pos.z).project(cam);
         const cx = ((q.x + 1) / 2) * W;
         const cy = ((1 - q.y) / 2) * Hh;
-        // (as big as wings on the car look on this screen, and above the pen's list and its rows, whatever is under it)
         let top = Hh - 190;
         for (const r0 of document.querySelectorAll('.pp-legend, .pp-row, .pp-slots, .fd-tools')) {
           const r = r0.getBoundingClientRect();
           if (r.height > 0 && r.width > 0 && r.top > Hh * 0.35) top = Math.min(top, r.top - 14);
         }
-        const k = Math.max(4.2, Math.min(7.5, Hh / 75));
-        const by = Math.max(10.5 * k + 8, Math.min(cy - 4 * k, top - 10.5 * k));
-        const bx = Math.max(11 * k, Math.min(W - 11 * k, cx));
-        const pts = P0.map(([x, y]) => [bx + x * k, by + y * k]);
-        this.wingPts = pts;
+        // (big: the wings across more than half the screen, over the car - wings that size are wings that fly)
+        const w = x1 - x0;
+        const h = y1 - y0;
+        const k = big ? Math.max(8, Math.min((W * 0.72) / w, (top - 24) / (h * 1.08))) : Math.max(4.2, Math.min(7.5, Hh / 75));
+        const by = Math.max(h * k * 0.5 + 12, Math.min(cy, top - h * k * 0.5));
+        const bx = Math.max(w * k * 0.5 + 10, Math.min(W - w * k * 0.5 - 10, cx));
+        const P = (pt) => [bx + (pt[0] - mx) * k, by + (pt[1] - my) * k];
+        const strokes = lines.map((L) => L.map(P));
+        this.wingStrokes = strokes;
+        this.wingPts = [].concat(...strokes);
+        const s2 = `${Math.round(bx)}|${Math.round(by)}|${k.toFixed(2)}`;
+        if (s2 !== sig) {
+          sig = s2;
+          gd.innerHTML = strokes.map((L) => `<path d="${L.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('')}Z"/>`).join('');
+        }
+        // (the pencil going round them, one after another)
+        const N = all.length - 1;
         const tt = ((performance.now() - t0) / 1000) % LOOP;
-        const kk = Math.max(0, Math.min(1, tt / 2.0));
-        const n = Math.max(1, Math.round(kk * N));
+        const n = Math.max(1, Math.round(Math.max(0, Math.min(1, tt / 2.6)) * N));
+        const pts = this.wingPts;
         let d = '';
-        for (let i = 0; i <= n; i++) d += `${i ? 'L' : 'M'}${pts[i][0].toFixed(1)} ${pts[i][1].toFixed(1)}`;
+        for (let i = 0; i <= n; i++) d += `${i && Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) < 3 * k ? 'L' : 'M'}${pts[i][0].toFixed(1)} ${pts[i][1].toFixed(1)}`;
         line.setAttribute('d', d);
         const tip = pts[n];
         pen.setAttribute('transform', `translate(${tip[0].toFixed(1)} ${tip[1].toFixed(1)}) rotate(-38) translate(-2 -8) scale(1.4)`);
@@ -7133,6 +7111,8 @@ export class Prologue {
       remove: () => {
         el.remove();
         this.wingPts = null;
+        this.wingStrokes = null;
+        document.body.classList.remove('bt-tracing');
       },
     };
   }
