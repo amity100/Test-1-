@@ -74,9 +74,13 @@ export const START_PARTS = TURBO_FOUND ? { wing: 2, jump: 1, mg: 1, armor: 1, ro
 // first, as in R26-R28
 const Q29 = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 export const KIT_READY = !Q29.has('kitdraw');
+// (R33, the owner's word: "already in the guide, what the player has in the library he has to draw - the wings, like a page found
+// on a wall: not his until drawn". Open from the start, at their level, but drawn once over their lines first (game/buildtray.js
+// trace) - then his, at a tap. ?wingkit: ready at a tap, as in R29)
+export const DRAWN_FIRST = new Set(Q29.has('wingkit') ? [] : ['wing']);
 // a part of the start kit, ready at a tap
 export function kitPart(id) {
-  return KIT_READY && Object.prototype.hasOwnProperty.call(START_PARTS, id);
+  return KIT_READY && Object.prototype.hasOwnProperty.call(START_PARTS, id) && !DRAWN_FIRST.has(id);
 }
 // (R29, the owner's word: "whoever starts to draw one of these hidden, illegal drawings - criminals come to kill whoever dared to
 // draw it, and the police can come too") when the danger comes: 'here' - drawn at the page itself (a photograph, drawn later

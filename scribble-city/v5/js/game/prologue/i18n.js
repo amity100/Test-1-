@@ -19,6 +19,13 @@ const OBJ_HE = {
   'Open the pen and draw the <b>turbo</b> on the car - once, and it is yours': 'פתחו את העט וציירו את <b>הטורבו</b> על המכונית - פעם אחת, והוא שלכם',
   'Open the pen and tap the <b>turbo</b> - you drew it, it is yours': 'פתחו את העט ולחצו על <b>הטורבו</b> - ציירתם אותו, הוא שלכם',
   'Open the pen and tap <b>wings</b> - they are yours already': 'פתחו את העט ולחצו על <b>כנפיים</b> - הן כבר שלכם',
+  'Draw the <b>wings</b> - they are not yours yet': 'ציירו את <b>הכנפיים</b> - הן עוד לא שלכם',
+  'Fly! Speed up, then <b>take off</b>': 'טוסו! האיצו, ואז <b>המריאו</b>',
+  'Take a <b>round</b> over the city': 'עשו <b>סיבוב</b> מעל העיר',
+  'Now bring it <b>down</b> on a street': 'עכשיו <b>נחתו</b> ברחוב',
+  'Swim to the <b>shore</b>': 'שחו אל <b>החוף</b>',
+  'Open the pen and tap <b>wings</b> - you drew them, they are yours': 'פתחו את העט ולחצו על <b>כנפיים</b> - ציירתם אותן, הן שלכם',
+  'Turbo and wings together: <b>turbo</b>, then <b>take off</b>': 'טורבו וכנפיים ביחד: <b>טורבו</b>, ואז <b>המריאו</b>',
   'Open the pencil and tap the <b>pencil rifle</b>': 'פתחו את העיפרון ולחצו על <b>רובה העיפרון</b>',
   '<b>Photograph</b> the blueprint - or <b>draw it here</b>': '<b>צלמו</b> את השרטוט - או <b>ציירו אותו כאן</b>',
   'Draw the blueprint over its lines': 'ציירו את השרטוט מעל הקווים',
@@ -39,7 +46,7 @@ const OBJ_HE = {
   'Fly to the <b>beach</b> - set down on the sand': 'טוסו אל ה<b>חוף</b> ונחתו על החול',
 };
 
-const MARK_HE = { 'Car park': 'חניון', Up: 'למעלה', Lily: 'לילי', Car: 'מכונית', Pier: 'מזח', Edge: 'הקצה', Beach: 'חוף', Blueprint: 'שרטוט' };
+const MARK_HE = { 'Car park': 'חניון', Up: 'למעלה', Lily: 'לילי', Car: 'מכונית', Pier: 'מזח', Edge: 'הקצה', Beach: 'חוף', Blueprint: 'שרטוט', Land: 'נחיתה' };
 
 const THOUGHT_EN = {
   'ערב אחד רגיל. רק אני והיא.': 'One ordinary evening. Just me and her.',
