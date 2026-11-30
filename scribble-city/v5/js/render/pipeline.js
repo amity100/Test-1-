@@ -1544,6 +1544,88 @@ export class Pipeline {
     return n;
   }
 
+  // (R35, the owner: "it freezes the whole computer at the start - every computer". Counted here, per task of the page: preroll above
+  // gave the graphics card 15 million triangles and 5,200 draws at once - twelve of the title's frames in one go, and while the card
+  // works through a job like that the whole computer's picture waits for it (the mouse, the windows), not only the game's. Now the
+  // same first draws a part of the city at a time - about a frame's worth (budget triangles), a breath between - and not the still
+  // city's sun maps meanwhile (holdStatic: drawn from what is shown, a part would leave holes in them; the game's frames draw them, in
+  // slices, as always). main.js; ?wholepreroll: as it was)
+  async prerollGradually(center, breath, budget = 900000) {
+    const keep = [];
+    const occ = this.occlusionOn;
+    const chunk = /^-?\d+_-?\d+(#\d+)?$/;
+    this.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      keep.push(o, o.visible, o.frustumCulled);
+      o.frustumCulled = false;
+      if (!o.visible && o.parent && o.parent.name === 'city' && (chunk.test(o.name) || o.name === 'whole' || o.name === 'big')) o.visible = true;
+    });
+    // (a piece with its own pieces under it goes as one, with them: hidden, it hides them too)
+    const units = [];
+    const tris = (o) => {
+      const g = o.geometry;
+      if (!g || !g.attributes || !g.attributes.position) return 0;
+      const n = Math.min(g.drawRange.count, g.index ? g.index.count : g.attributes.position.count);
+      return (n / 3) * (o.isInstancedMesh ? o.count : 1);
+    };
+    const walk = (o, unit) => {
+      if (!o.visible) return;
+      if (o.isMesh) {
+        if (!unit) {
+          unit = { o, t: 0 };
+          units.push(unit);
+        }
+        unit.t += tris(o) || 1;
+      }
+      for (const c of o.children) walk(c, unit);
+    };
+    walk(this.scene, null);
+    const groups = [];
+    let cur = null;
+    for (const u of units) {
+      if (!cur || (cur.t + u.t > budget && cur.u.length) || cur.u.length >= 300) groups.push((cur = { u: [], t: 0 }));
+      cur.u.push(u);
+      cur.t += u.t;
+    }
+    this.occlusionOn = false;
+    this.holdStatic = true;
+    let n = 0;
+    // (between two parts the game may have begun - the start button pressed meanwhile - and shown or hidden pieces of its own: a part
+    // hides only what is shown at that moment and puts back only what it hid, at once, and at the end only what this had changed)
+    const hid = [];
+    try {
+      for (let gi = 0; gi < groups.length; gi++) {
+        const on = new Set(groups[gi].u);
+        hid.length = 0;
+        for (const u of units)
+          if (!on.has(u) && u.o.visible) {
+            u.o.visible = false;
+            hid.push(u.o);
+          }
+        try {
+          this.render(center);
+          this.render(center);
+          n += on.size;
+        } catch (err) {
+          console.warn('preroll part failed', err);
+        }
+        for (const o of hid) o.visible = true;
+        hid.length = 0;
+        await breath();
+      }
+    } finally {
+      for (const o of hid) o.visible = true;
+      this.holdStatic = false;
+      for (let i = 0; i < keep.length; i += 3) {
+        const o = keep[i];
+        if (!keep[i + 1] && o.visible && o.parent && o.parent.name === 'city' && (chunk.test(o.name) || o.name === 'whole' || o.name === 'big')) o.visible = false;
+        o.frustumCulled = keep[i + 2];
+      }
+      this.occlusionOn = occ;
+    }
+    return { pieces: n, parts: groups.length };
+  }
+
   // (R31, a phone - the owner: "at the start it gets stuck a lot". While loading only the shaders were made: every piece of the
   // city went up to the graphics card the first time a frame drew it - in the opening's first frames. Now, while loading, the whole
   // still city and what moves drawn once - none of it left out for being far or out of view - into a picture of 4 x 4 pixels: its
@@ -2094,6 +2176,7 @@ export class Pipeline {
   // if the sun has moved); if it runs out first, or something in it was rubbed out, the next
   // one is drawn whole at once
   updateStatic(center) {
+    if (this.holdStatic) return;
     const ver = this.staticVersion ? this.staticVersion() : 0;
     const cur = this.stCur;
     const want = this.shadowDir;
@@ -2324,6 +2407,7 @@ export class Pipeline {
   // the city's far map (beyond the box): drawn again in the background when the sun has gone on
   // a degree, or something was rubbed out, and faded in
   updateFar() {
+    if (this.holdStatic) return;
     const want = this.shadowDir;
     const cur = this.farCur;
     const b = this.farBuild;
@@ -3523,10 +3607,22 @@ export class Pipeline {
     this.farDirty = true;
   }
 
-  bakeFarShadows(root, box, size = 4096) {
+  // (R35: the first one a few slices at a time, a breath between - whole, it was 2.5 million triangles in one go. main.js)
+  async bakeFarGradually(root, box, size, breath) {
+    const m = this.bakeFarShadows(root, box, size, true);
+    if (!m) return;
+    while (m.slice < FAR_SLICES) {
+      this.drawFar(m, 2);
+      this.r.setRenderTarget(null);
+      if (m.slice < FAR_SLICES) await breath();
+    }
+    this.useFar(m);
+  }
+
+  bakeFarShadows(root, box, size = 4096, gradual = false) {
     if (this.farMaps) {
       this.farDirty = true;
-      return;
+      return null;
     }
     this.farRoot = root;
     this.farBox = box.clone();
@@ -3560,8 +3656,10 @@ export class Pipeline {
     this.farMaps = [far(), far()];
     this.farCur = null;
     const m = this.beginFar(this.shadowDir);
+    if (gradual) return m;
     this.drawFar(m, FAR_SLICES);
     this.useFar(m);
     this.r.setRenderTarget(null);
+    return null;
   }
 }

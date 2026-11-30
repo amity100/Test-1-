@@ -728,7 +728,8 @@ export class Perf {
     const g = this.game;
     const L = g.loadSteps;
     if (!L || !L.length) return '';
-    const parts = L.filter(([, ms]) => ms >= 100).map(([k, ms]) => `${LOAD_HE[k] || k} ${(ms / 1000).toFixed(1)}`);
+    // (R35: and, where a step waited for the graphics card, how long - in all, the longest, and how many waits ran out at a second)
+    const parts = L.filter(([, ms]) => ms >= 100).map(([k, ms, w, wm, wc]) => `${LOAD_HE[k] || k} ${(ms / 1000).toFixed(1)}${w ? ` (כרטיס ${(w / 1000).toFixed(1)}, ${wm} מ״ש${wc ? `, ${wc}×` : ''})` : ''}`);
     return `<span class="perf-sys">טעינה ${(g.loadTotal / 1000).toFixed(1)} שנ׳: ${parts.join(' · ')}</span>`;
   }
 
