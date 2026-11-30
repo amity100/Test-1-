@@ -705,6 +705,9 @@ export class BuildTray {
     el.querySelector('b').textContent = it.name;
     el.querySelector('span').textContent = o.say || tr('מציירים פעם אחת מעל הקווים — ומאז הוא במגש', 'Draw it once over the lines — and from then on it is in the tray');
     el.classList.add('on');
+    // (R33, the owner's word: "room to draw - now messages get in the way of the drawing": while it is drawn, the game's words
+    // and the guide's are put away - css bt-tracing)
+    document.body.classList.add('bt-tracing');
     this.traceLayout();
     this.traceDraw();
     this.game.audio.play('pageflip', 0.35);
@@ -722,6 +725,7 @@ export class BuildTray {
     // (R29: a find's drawing at its page let go - game/finds.js hereLetGo)
     if (T && !T.done && T.o && T.o.onCancel) T.o.onCancel();
     if (this.traceEl) this.traceEl.classList.remove('on');
+    document.body.classList.remove('bt-tracing');
   }
 
   traceLayout() {
@@ -798,10 +802,18 @@ export class BuildTray {
     c.clearRect(0, 0, T.w, T.h);
     c.lineCap = 'round';
     c.lineJoin = 'round';
-    // the guide: dashed, pale
-    c.setLineDash([9, 8]);
+    // (R33: the drawing to go over, plain to see - a soft broad line under it, the dashes on it)
+    c.lineWidth = 16;
+    c.strokeStyle = 'rgba(60, 110, 200, 0.13)';
+    for (const L of T.guide) {
+      c.beginPath();
+      L.forEach(([x, y], i) => (i ? c.lineTo(T.ox + x * T.k, T.oy + y * T.k) : c.moveTo(T.ox + x * T.k, T.oy + y * T.k)));
+      c.stroke();
+    }
+    // the guide: dashed
+    c.setLineDash([10, 7]);
     c.lineWidth = 5;
-    c.strokeStyle = 'rgba(60, 90, 160, 0.42)';
+    c.strokeStyle = 'rgba(45, 80, 160, 0.62)';
     for (const L of T.guide) {
       c.beginPath();
       L.forEach(([x, y], i) => (i ? c.lineTo(T.ox + x * T.k, T.oy + y * T.k) : c.moveTo(T.ox + x * T.k, T.oy + y * T.k)));

@@ -29,6 +29,39 @@ export function howto(key, touch, drivePads = null) {
 function kitHe(key, touch) {
   const T = !!touch;
   switch (key) {
+    // (R33, the owner's word: the wings drawn in the guide, like a page found on a wall; then flown; then with the turbo)
+    case 'drawWings':
+      return {
+        step: 5, of: OF, title: 'מציירים את הכנפיים',
+        say: 'הכנפיים עוד לא שלכם. ציירו אותן פעם אחת מעל הקווים של השרטוט - כמו שרטוט שמוצאים על קיר - ומאז הן בעט, בנגיעה.',
+        lines: T
+          ? [['אצבע על הקו המקווקו', 'מעבירים לאורך כל הקווים'], ['הפס הירוק מתמלא', 'והכנפיים על המכונית']]
+          : [['גוררים עם העכבר', 'לאורך הקווים המקווקווים'], ['הפס הירוק מתמלא', 'והכנפיים על המכונית']],
+        tip: 'העיר מאטה כשמציירים.',
+      };
+    case 'fly':
+      return {
+        step: 5, of: OF, title: 'טסים עם הכנפיים',
+        say: 'האיצו בכביש ישר. כשהמכונית מהירה מספיק - המריאו. באוויר נוהגים כרגיל, ועולים ויורדים בכפתורים.',
+        lines: T
+          ? [['דוושת הגז', 'מאיצים עד מהירות המראה'], ['▲', 'ממריאים, ובאוויר - עולים'], ['▼', 'יורדים ונוחתים'], ['◀ ▶', 'פונים']]
+          : [['W', 'מאיצים עד מהירות המראה'], ['Space', 'ממריאים, ובאוויר - עולים'], ['C', 'יורדים ונוחתים'], ['A D', 'פונים']],
+        tip: 'בלי גז המכונית יורדת לאט, דואה.',
+      };
+    case 'tapWings':
+      return {
+        step: 9, of: OF, title: 'הכנפיים שלכם',
+        say: 'ציירתם את הכנפיים - הן שלכם. פתחו את העט ולחצו עליהן, והן על המכונית.',
+        lines: T ? [['כפתור העיפרון', 'פותח את העט'], ['נגיעה בכנפיים', 'והן עליה']] : [['Q', 'פותח את העט'], ['לחיצה על הכנפיים', 'והן עליה']],
+      };
+    case 'combo':
+      return {
+        step: 9, of: OF, title: 'טורבו וכנפיים ביחד',
+        say: 'עם טורבו המכונית ממריאה מוקדם יותר וטסה מהר יותר. לחצו טורבו בכביש, המריאו, והמשיכו עם טורבו באוויר.',
+        lines: T
+          ? [['כפתור הטורבו', 'דחיפה חזקה'], ['▲', 'ממריאים ועולים'], ['טורבו באוויר', 'טסים מהר']]
+          : [['Shift', 'טורבו'], ['Space', 'ממריאים ועולים'], ['Shift באוויר', 'טסים מהר']],
+      };
     case 'wings':
       return {
         step: 5, of: OF, title: 'מה שיש לכם - בנגיעה',
@@ -86,6 +119,38 @@ function kitHe(key, touch) {
 function kitEn(key, touch) {
   const T = !!touch;
   switch (key) {
+    case 'drawWings':
+      return {
+        step: 5, of: OF, title: 'Draw the wings',
+        say: 'The wings are not yours yet. Draw them once over the blueprint\'s lines - like a page found on a wall - and from then on they are in the pen, at a tap.',
+        lines: T
+          ? [['A finger on the dashed line', 'go along all the lines'], ['The green bar fills', 'and the wings are on the car']]
+          : [['Drag with the mouse', 'along the dashed lines'], ['The green bar fills', 'and the wings are on the car']],
+        tip: 'The city slows down while you draw.',
+      };
+    case 'fly':
+      return {
+        step: 5, of: OF, title: 'Fly with the wings',
+        say: 'Speed up on a straight road. Fast enough - take off. In the air you steer as you drive, and go up and down with the buttons.',
+        lines: T
+          ? [['The gas pedal', 'up to takeoff speed'], ['▲', 'take off, and climb'], ['▼', 'go down and land'], ['◀ ▶', 'turn']]
+          : [['W', 'up to takeoff speed'], ['Space', 'take off, and climb'], ['C', 'go down and land'], ['A D', 'turn']],
+        tip: 'Off the gas, the car sinks slowly, gliding.',
+      };
+    case 'tapWings':
+      return {
+        step: 9, of: OF, title: 'Your wings',
+        say: 'You drew the wings - they are yours. Open the pen and tap them, and they are on the car.',
+        lines: T ? [['Pencil button', 'opens the pen'], ['Tap the wings', 'and they are on']] : [['Q', 'opens the pen'], ['Click the wings', 'and they are on']],
+      };
+    case 'combo':
+      return {
+        step: 9, of: OF, title: 'Turbo and wings together',
+        say: 'With the turbo the car takes off sooner and flies faster. Hit the turbo on the road, take off, and keep the turbo on in the air.',
+        lines: T
+          ? [['Turbo button', 'a strong push'], ['▲', 'take off and climb'], ['Turbo in the air', 'fly fast']]
+          : [['Shift', 'turbo'], ['Space', 'take off and climb'], ['Shift in the air', 'fly fast']],
+      };
     case 'wings':
       return {
         step: 5, of: OF, title: 'What you have - at a tap',

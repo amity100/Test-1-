@@ -5,6 +5,7 @@
 // them, a cut here and there where the way is long; where the film holds the keys, it waits.
 import { PARK } from './carpark.js';
 import { BLUEPRINTS } from '../blueprints.js';
+import { groundHeight } from '../../world/layout.js';
 
 const LILY_SEAT = { x: 40.2, z: 233.0 };
 const VIEW = { x: 63.5, z: 238.9 };
@@ -397,7 +398,12 @@ export class Autopilot {
     const g = this.g;
     // (R27: the opening's lessons - each done as a player would: the pen's lines drawn along the teaching pencil's, the
     // library's rifle drawn over its blueprint and fired, the hidden page walked to and photographed)
-    if (this.boosting && !/Hit the <b>turbo<\/b>/.test(o)) {
+    if (this.flying && !/Speed up, then <b>take off<\/b>|Take a <b>round<\/b>|bring it <b>down<\/b>|Turbo and wings together/.test(o)) {
+      this.flying = false;
+      g.input.flyUp = false;
+      g.input.flyDown = false;
+    }
+    if (this.boosting && !/Hit the <b>turbo<\/b>|Turbo and wings together/.test(o)) {
       this.boosting = false;
       g.input.boost = false;
     }
@@ -424,6 +430,62 @@ export class Autopilot {
         if (el) el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
         else pen.tapPut(id);
       }
+      return;
+    }
+    // (R33: the wings drawn over their lines on the tray's card, as a hand would - every point of the guide)
+    if (/Draw the <b>wings<\/b> - they are not yours yet/.test(o)) {
+      this.set(0, 0);
+      const T = g.tray && g.tray.tracing;
+      if (T && !T.done && T.pts && !window.__holdTrace && (this.since('wtrace') < 0 || this.since('wtrace') > 4)) {
+        this.did.wtrace = g.time;
+        this.P.traceSeen = { id: T.id, n: T.guide.length, w: Math.round(T.w || 0), h: Math.round(T.h || 0) };
+        setTimeout(() => {
+          const T2 = g.tray.tracing;
+          if (!T2 || T2.done) return;
+          T2.strokes = T2.guide.map((L) => L.map(([x, y]) => [T2.ox + x * T2.k, T2.oy + y * T2.k]));
+          T2.hit = new Set(T2.pts.map((q, i) => i));
+          T2.cur = null;
+          g.tray.traceUp();
+        }, 1800);
+      }
+      return;
+    }
+    // (R33: flown as a player would - up to the wings' takeoff speed (the test's car given it, as the ramp's lip is), ▲ to lift off,
+    // round in a wide curve, climbing to about twenty metres; then down; with the turbo held for the lesson of the two together)
+    if (c && /Speed up, then <b>take off<\/b>|Take a <b>round<\/b>|bring it <b>down<\/b>|Turbo and wings together/.test(o)) {
+      const fz = c.fz || {};
+      const combo = /Turbo and wings together/.test(o);
+      const land = /bring it <b>down<\/b>/.test(o);
+      const inp = g.input;
+      this.flying = true;
+      this.boosting = combo;
+      inp.boost = combo;
+      const alt = c.pos.y - groundHeight(c.pos.x, c.pos.z);
+      if (!c.air) {
+        this.set(0, land ? 0 : 1);
+        if (!land && fz.takeoff && (c.speed || 0) < fz.takeoff + 2) c.speed = fz.takeoff + 3;
+        inp.flyUp = !land;
+        inp.flyDown = false;
+      } else {
+        // (round the place it took off from, eighty metres out, and back down onto it - not out over the sea)
+        const C = this.P.flyFrom || { x: c.pos.x, z: c.pos.z };
+        const d = Math.hypot(C.x - c.pos.x, C.z - c.pos.z);
+        if (land) {
+          this.driveTo(C.x, C.z, d > 30 ? 1 : 0.4);
+          inp.flyUp = false;
+          inp.flyDown = d < 45;
+        } else {
+          const a = g.time * 0.22;
+          this.driveTo(C.x + Math.sin(a) * 80, C.z + Math.cos(a) * 80, 1);
+          inp.flyUp = alt < 22;
+          inp.flyDown = false;
+        }
+      }
+      return;
+    }
+    if (/Swim to the <b>shore<\/b>/.test(o)) {
+      const C = this.P.flyFrom;
+      if (C) this.walkTo(C.x, C.z, false, 2);
       return;
     }
     if (/<b>wings<\/b> on the car/.test(o)) {

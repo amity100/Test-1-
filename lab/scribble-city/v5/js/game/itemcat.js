@@ -88,7 +88,9 @@ export const ITEMS = {
     cat: 'func', name: tr('כנפיים מתקפלות', 'Folding Wings'), stage: 3, cls: ['wing'], type: 'wing', at: 'sides', snd: 'flap', use: 'jump', ink: 0, cool: 0,
     tell: tr('כנף או מטוס = כנפיים', 'A wing or a plane = wings'), does: tr('במהירות ובקפיצה דואה, ועם טורבו טסה', 'At speed and in a jump it glides, and with turbo it flies'),
     lv: [tr('דאייה', 'Gliding'), tr('טיסה', 'Flight'), tr('כנף סילון', 'Jet wing')],
-    icon: '<path d="M12 2 C13 2 13 4 13 6 V9 L22 13 V15 L13 13 V18 L16 20 V21 L12 20 L8 21 V20 L11 18 V13 L2 15 V13 L11 9 V6 C11 4 11 2 12 2 Z"/>',
+    // (R33, the owner's word: "only the wings - the thing itself put on the car, not a drawing of a plane": the wings blueprint's
+    // own lines, game/blueprints.js p_wing - a wing each side of the mount)
+    icon: '<path d="M11.1 9.6 L2.1 12.6 L2.5 14.4 L11.1 12.6 Z"/><path d="M12.9 9.6 L21.9 12.6 L21.5 14.4 L12.9 12.6 Z"/><path d="M11.1 7.1 H12.9 V16.9 H11.1 Z"/>',
   },
   rotor: {
     cat: 'func', name: tr('רוטור קל', 'Light Rotor'), stage: 4, cls: ['rotor'], type: 'rotor', at: 'roof', snd: 'whoosh', use: 'jump', ink: 0, cool: 0,

@@ -2204,10 +2204,10 @@ body.paused .bt-btn, body.fd-open .bt-btn, body.bt-open .bt-btn { display: none;
 /* the card a part is drawn on the first time */
 .bt-trace { position: fixed; inset: 0; z-index: 44; display: none; align-items: center; justify-content: center; background: rgba(22, 18, 34, 0.58); touch-action: none; user-select: none; -webkit-user-select: none; }
 .bt-trace.on { display: flex; }
-.bt-tcard { position: relative; width: min(78vh, 62vw, 560px); padding: 8px 12px 10px; border-radius: 14px; border: 3px solid var(--ink); background: var(--paper-2); background-image: linear-gradient(rgba(159, 187, 230, 0.35) 1px, transparent 1px); background-size: 100% 26px; box-shadow: 4px 6px 0 var(--ink); display: grid; grid-template-columns: 1fr auto auto; column-gap: 8px; align-items: center; color: var(--ink); }
+.bt-tcard { position: relative; width: min(94vw, 820px); padding: 8px 12px 10px; border-radius: 14px; border: 3px solid var(--ink); background: var(--paper-2); background-image: linear-gradient(rgba(159, 187, 230, 0.35) 1px, transparent 1px); background-size: 100% 26px; box-shadow: 4px 6px 0 var(--ink); display: grid; grid-template-columns: 1fr auto auto; column-gap: 8px; align-items: center; color: var(--ink); }
 .bt-tcard > b { grid-column: 1 / 2; font: 800 19px Rubik, sans-serif; text-transform: uppercase; letter-spacing: 0.5px; }
 .bt-tcard > span { grid-column: 1 / 4; grid-row: 2; font: 500 12.5px/1.25 Rubik, sans-serif; opacity: 0.85; }
-.bt-tcard canvas { grid-column: 1 / 4; grid-row: 3; width: 100%; height: min(56vh, 44vw, 400px); margin-top: 4px; border-radius: 10px; border: 2px dashed rgba(36, 36, 44, 0.4); background: rgba(255, 255, 255, 0.55); touch-action: none; cursor: crosshair; }
+.bt-tcard canvas { grid-column: 1 / 4; grid-row: 3; width: 100%; height: min(calc(100vh - 118px), 58vw, 520px); margin-top: 4px; border-radius: 10px; border: 2px dashed rgba(36, 36, 44, 0.4); background: rgba(255, 255, 255, 0.55); touch-action: none; cursor: crosshair; }
 .bt-tbar { grid-column: 1 / 4; grid-row: 4; height: 9px; margin-top: 6px; border-radius: 5px; border: 2px solid var(--ink); background: #fff; overflow: hidden; }
 .bt-tbar u { display: block; height: 100%; width: 0; background: #2a9d55; transition: width 0.12s linear; }
 .bt-tcard button { grid-row: 1; border-radius: 9px; border: 2px solid var(--ink); background: var(--paper-2); color: var(--ink); font: 700 12px Rubik, sans-serif; padding: 5px 9px; touch-action: none; }
@@ -2240,6 +2240,8 @@ body.bt-open #toasts { left: max(10px, env(safe-area-inset-left)); right: auto; 
 body.bt-open .toast { max-width: 46vw; }
 body.bt-open #toasts .toast:not(:last-child) { display: none; }
 body.paused .bt, body.paused .bt-stage, body.paused .bt-fx, body.paused .bt-trace, body.paused .bt-wheel { display: none !important; }
+/* (R33, the owner's word: room to draw, nothing over it - the game's and the guide's words away while a drawing is gone over) */
+body.bt-tracing #toasts, body.bt-tracing #pl-hint, body.bt-tracing #pl-obj, body.bt-tracing #pl-subs, body.bt-tracing .pro-teach, body.bt-tracing .pro-thought, body.bt-tracing .pro-rclock, body.bt-tracing .pro-flydemo, body.bt-tracing .find-card { visibility: hidden !important; }
 
 @media (max-height: 460px) {
   .bt-chip { width: 76px; height: 74px; }

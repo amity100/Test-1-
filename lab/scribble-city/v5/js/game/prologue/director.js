@@ -2195,9 +2195,14 @@ export class Prologue {
     // how it is drawn - the first one found a turbo; then to Lily") each lesson shown by the pencil on the screen, then
     // done by the player; each let go after a while, so that nothing can hold the story
     yield* this.lessonWings();
+    // (R33, the owner's word: "after he draws the wings, the game tells him to fly with them, a round over the city - and shows
+    // him how")
+    yield* this.lessonFly();
     yield* this.lessonWeapon();
     yield* this.lessonFind();
     yield* this.lessonTurbo();
+    // (R33: "and then the turbo and the wings together")
+    yield* this.lessonCombo();
     if (g.freedraw && g.freedraw.isOpen) g.freedraw.close();
     this.howto(null);
     this.objective(null);
@@ -2255,7 +2260,7 @@ export class Prologue {
   *needFoot(life = 60) {
     const g = this.game;
     const P = g.player;
-    if (!P.inVehicle) return true;
+    if (!P.inVehicle) return yield* this.toShore();
     this.tutCar = P.inVehicle;
     this.objective('Get out of the car - <b>on foot</b> now');
     this.howto('getout');
@@ -2265,8 +2270,26 @@ export class Prologue {
       return !P.inVehicle || t > life;
     };
     if (P.inVehicle) return false;
+    if (!(yield* this.toShore())) return false;
     yield 0.5;
     return true;
+  }
+
+  // (R33: down in the sea after the flight - to the shore first: nothing is drawn swimming; the way marked back to where he took off)
+  *toShore() {
+    const g = this.game;
+    const P = g.player;
+    if (P.mode !== 'swim') return true;
+    const L = this.flyFrom;
+    this.objective('Swim to the <b>shore</b>', L ? L.x : null, L ? L.z : null, 'Land');
+    this.howto(null);
+    let s = 0;
+    yield () => {
+      s += this.dtR;
+      return P.mode !== 'swim' || s > 120;
+    };
+    if (g.gps) g.gps.clear();
+    return P.mode !== 'swim';
   }
 
   // (R27) a part drawn on the car with the pen, the pencil on the screen showing how: the pen opened on the car's things
@@ -2341,9 +2364,210 @@ export class Prologue {
   // is ready at a tap - no drawing: the pen opened, a touch on the wings, and they are on)
   *lessonWings() {
     if (!(yield* this.needCar())) return;
+    // (R33, the owner's word: "what the player has in the library he has to draw already in the guide - not tap the wings and
+    // have them: draw them, as when he finds them on a wall; a big clear picture of the wings, the thing itself put on the car,
+    // not a plane; room to draw") not his yet (game/finds.js DRAWN_FIRST): drawn over their lines on the tray's card, as a page
+    // found on a wall is - then his, in the pen at a tap, and on the car)
+    const T = this.game.tray;
+    if (KIT_READY && T && T.trace && !(T.knows && T.knows('wing'))) {
+      this.lessonEnd = { ...(this.lessonEnd || {}), wings: yield* this.drawWings() };
+      yield 0.4;
+      return;
+    }
     if (KIT_READY) this.lessonEnd = { ...(this.lessonEnd || {}), wings: (yield* this.penLesson('wing', 'Open the pen and tap <b>wings</b> - they are yours already', 'wings', null)) ? 'tapped' : 'timeout' };
     else yield* this.penLesson('wing', 'Open the pen and draw <b>wings</b> on the car', 'wings', (car) => this.teachWings(car));
     yield 0.4;
+  }
+
+  // (R33) the wings drawn over their lines on the tray's card (game/buildtray.js trace) - the card opened by itself, the car's
+  // world slowed while it is up (buildtray slow); let go, it is opened again; drawn - learned, and on the car at once
+  *drawWings(life = 150) {
+    const g = this.game;
+    const P = g.player;
+    const T = g.tray;
+    const onCar = () => !!(P.inVehicle && P.inVehicle.fuse && P.inVehicle.fuse.parts && P.inVehicle.fuse.parts.some((q) => q.item === 'wing'));
+    this.objective('Draw the <b>wings</b> - they are not yours yet');
+    this.howto('drawWings');
+    let t = 0;
+    let shut = -1;
+    let opened = 0;
+    let learnedAt = -1;
+    const open = () => {
+      opened++;
+      T.trace('wing', {
+        say: tr('ציירו את הכנפיים מעל הקווים — האצבע על הקו המקווקו, עד שהפס מתמלא. ואז הן שלכם, בעט ובנגיעה', 'Draw the wings over the lines — along the dashes, till the bar is full. Then they are yours, in the pen at a tap'),
+        then: () => {
+          learnedAt = t;
+          const v = P.inVehicle;
+          if (v) {
+            const was = T.v;
+            T.v = v;
+            T.attach('wing', {});
+            T.v = was;
+          }
+        },
+        onCancel: () => {
+          shut = t;
+        },
+      });
+    };
+    yield 0.6;
+    if (P.inVehicle) open();
+    yield () => {
+      t += this.dtR;
+      // (let go before it was drawn: again a moment later - the guide waits for it)
+      if (learnedAt < 0 && !T.tracing && shut >= 0 && t > shut + 2.5 && P.inVehicle && opened < 6) {
+        shut = -1;
+        open();
+      }
+      return (learnedAt >= 0 && t > learnedAt + 1.2) || t > life;
+    };
+    if (T.tracing) T.cancelTrace();
+    if (learnedAt < 0) return 'timeout';
+    if (!onCar() && P.inVehicle) T.attach('wing', { force: true });
+    g.hud.toast(tr('✦ הכנפיים שלכם — מעכשיו בעט, בנגיעה', '✦ The wings are yours — in the pen from now on, at a tap'), 'good', 3.5);
+    if (g.audio) g.audio.play('magic', 0.5);
+    yield 1.6;
+    return 'drawn';
+  }
+
+  // (R33, the owner's word: "the game tells him to fly with them and take a round over the city - and shows him how") the car's
+  // own wings: up to takeoff speed, ▲ (Space) and it lifts off; ▲ climbs, ▼ dives, it steers as it is driven. A picture that
+  // shows it over and over at the top of the screen (flyDemo) till he is up; then a round: twenty seconds in the air, counted on
+  // a little bar; then down again
+  *lessonFly(life = 160) {
+    const g = this.game;
+    const P = g.player;
+    const winged = () => !!(P.inVehicle && P.inVehicle.fuse && P.inVehicle.fuse.parts && P.inVehicle.fuse.parts.some((q) => q.item === 'wing'));
+    if (!P.inVehicle || !winged()) return;
+    const v0 = P.inVehicle;
+    // (where he took off from - a street: the way back down is marked to it)
+    const x0 = v0.pos.x;
+    const z0 = v0.pos.z;
+    this.flyFrom = { x: x0, z: z0 };
+    this.objective('Fly! Speed up, then <b>take off</b>');
+    this.howto('fly');
+    const demo = this.flyDemo();
+    const GOAL = 20;
+    let meter = null;
+    let air = 0;
+    let up = false;
+    let down = -1;
+    let t = 0;
+    yield () => {
+      t += this.dtR;
+      const v = P.inVehicle;
+      const flying = !!(v && v.air && v.fz && v.fz.wingFly && v.pos.y - groundHeight(v.pos.x, v.pos.z) > 2.5);
+      if (flying && !up) {
+        up = true;
+        demo.remove();
+        this.objective('Take a <b>round</b> over the city');
+        meter = this.flyMeter(GOAL);
+        if (g.audio) g.audio.play('whoosh', 0.5);
+      }
+      if (flying) air += this.dtR;
+      if (meter) meter.set(air);
+      if (up && air >= GOAL && down < 0) {
+        down = t;
+        this.objective('Now bring it <b>down</b> on a street', x0, z0, 'Land');
+        if (meter) meter.done();
+      }
+      // (down again - or, after a while up there, on all the same)
+      return (down >= 0 && v && !v.air) || (down >= 0 && t > down + 25) || !v || t > life;
+    };
+    demo.remove();
+    if (meter) meter.remove();
+    if (g.gps) g.gps.clear();
+    this.lessonEnd = { ...(this.lessonEnd || {}), fly: air >= GOAL ? 'round' : up ? `up ${air.toFixed(0)}s` : 'timeout' };
+    if (air >= GOAL) {
+      g.hud.toast(tr('טסתם! הכנפיים שלכם, בכל רכב, בנגיעה בעט', 'You flew! Your wings, on any ride, at a tap in the pen'), 'good', 4);
+      if (g.audio) g.audio.play('cheer', 0.45);
+    }
+    if (P.inVehicle === v0) this.tutCar = v0;
+    yield 1.2;
+  }
+
+  // (R33) how the wings fly, shown over and over: a car with wings along a road, its speed rising to the mark, the key lit, up it
+  // goes and climbs; gone once he is in the air
+  flyDemo() {
+    const g = this.game;
+    if (!document.getElementById('pro-flydemo-css')) {
+      const st = document.createElement('style');
+      st.id = 'pro-flydemo-css';
+      st.textContent = '.pro-flydemo{position:fixed;z-index:41;left:max(12px,env(safe-area-inset-left));top:230px;width:min(300px,36vw);padding:8px 10px 6px;background:rgba(14,10,26,.84);border:2px solid #ffd23f;border-radius:14px;color:#fff8ec;font:700 13px/1.25 "Rubik",system-ui,sans-serif;text-align:center;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.45)}body.touch .pro-flydemo{top:calc(max(6px,env(safe-area-inset-top)) + 96px);width:min(290px,34vw);font-size:11px}.pro-flydemo svg{display:block;width:100%;height:auto}.pro-flydemo .cap{display:flex;justify-content:space-between;gap:6px;margin-top:2px;font-size:12px;opacity:.95}.pro-flydemo .cap span{flex:1}.pro-flydemo .cap span i{font-style:normal;display:inline-block;min-width:18px;padding:0 5px;border-radius:5px;background:#fff8ec;color:#1b1430;font-weight:800}'
+        + '@keyframes pfdCar{0%{transform:translate(0,0) rotate(0)}45%{transform:translate(120px,0) rotate(0)}55%{transform:translate(150px,-6px) rotate(-8deg)}85%{transform:translate(215px,-44px) rotate(-10deg)}100%{transform:translate(240px,-52px) rotate(-6deg)}}'
+        + '@keyframes pfdBar{0%{width:0}45%{width:100%}100%{width:100%}}@keyframes pfdKey{0%,44%{fill:#3a3350}48%,100%{fill:#ffd23f}}@keyframes pfdLbl{0%,44%{opacity:.35}48%,100%{opacity:1}}'
+        + '.pro-flydemo .car{animation:pfdCar 3.6s cubic-bezier(.45,0,.55,1) infinite}.pro-flydemo .bar{animation:pfdBar 3.6s linear infinite}.pro-flydemo .key{animation:pfdKey 3.6s steps(1) infinite}.pro-flydemo .kl{animation:pfdLbl 3.6s steps(1) infinite}';
+      document.head.appendChild(st);
+    }
+    const el = document.createElement('div');
+    el.className = 'pro-flydemo';
+    const key = g.touch ? '▲' : 'SPACE';
+    el.innerHTML = `<svg viewBox="0 0 300 112"><rect x="0" y="92" width="300" height="20" fill="#3b3550"/><path d="M0 102h300" stroke="#fff8ec" stroke-width="2" stroke-dasharray="14 12" opacity=".5"/>`
+      + `<g class="car"><g transform="translate(6 52) scale(1.35)"><path d="M14 8 L30 2 L44 8 L50 16 H4 Z" fill="#ff7ab8" stroke="#1b1430" stroke-width="2"/><rect x="2" y="14" width="52" height="10" rx="3" fill="#ff7ab8" stroke="#1b1430" stroke-width="2"/><circle cx="14" cy="25" r="5" fill="#1b1430"/><circle cx="42" cy="25" r="5" fill="#1b1430"/>`
+      + `<path d="M24 13 L-10 18 L-9 22 L24 18 Z" fill="#7fc8ff" stroke="#1b1430" stroke-width="2" stroke-linejoin="round"/><path d="M32 13 L66 18 L65 22 L32 18 Z" fill="#7fc8ff" stroke="#1b1430" stroke-width="2" stroke-linejoin="round"/></g></g>`
+      + `<rect x="196" y="8" width="96" height="10" rx="5" fill="none" stroke="#fff8ec" stroke-width="2"/><rect class="bar" x="198" y="10" width="0" height="6" rx="3" fill="#2a9d55"/>`
+      + `<rect class="key" x="214" y="24" width="64" height="22" rx="6" stroke="#fff8ec" stroke-width="2"/><text class="kl" x="246" y="40" text-anchor="middle" font-size="13" font-weight="800" fill="#1b1430">${key}</text></svg>`
+      + `<div class="cap"><span>${tr('1. מאיצים עד שהפס מתמלא', '1. Speed up till the bar is full')}</span><span>${tr(`2. <i>${key}</i> — ממריאים`, `2. <i>${key}</i> — take off`)}</span><span>${tr(`3. <i>${key}</i> עולים · <i>${g.touch ? '▼' : 'C'}</i> יורדים`, `3. <i>${key}</i> up · <i>${g.touch ? '▼' : 'C'}</i> down`)}</span></div>`;
+    document.body.appendChild(el);
+    return { remove: () => el.remove() };
+  }
+
+  // (R33) the round's time in the air, on a little bar at the top of the screen
+  flyMeter(goal) {
+    const el = document.createElement('div');
+    el.className = 'pro-flydemo';
+    el.innerHTML = `<div class="t"></div><div style="height:9px;margin-top:6px;border-radius:5px;background:rgba(255,255,255,.18);overflow:hidden"><i style="display:block;height:100%;width:0;background:#ffd23f;border-radius:5px"></i></div>`;
+    document.body.appendChild(el);
+    const tx = el.querySelector('.t');
+    const bar = el.querySelector('i');
+    let last = -1;
+    return {
+      set: (a) => {
+        const s = Math.min(goal, Math.floor(a));
+        if (s === last) return;
+        last = s;
+        tx.textContent = tr(`באוויר: ${s} מתוך ${goal} שניות — הקיפו את העיר`, `In the air: ${s} of ${goal} s — fly round the city`);
+        bar.style.width = `${Math.round((100 * Math.min(goal, a)) / goal)}%`;
+      },
+      done: () => {
+        tx.textContent = tr('סיבוב שלם! עכשיו נוחתים ברחוב', 'A full round! Now land on a street');
+        bar.style.width = '100%';
+      },
+      remove: () => el.remove(),
+    };
+  }
+
+  // (R33, the owner's word: "then the turbo and the wings together") the car with both on it - the wings put back at a tap if this
+  // is another car - and the turbo hit: it takes off sooner, and flies faster with it
+  *lessonCombo(life = 90) {
+    const g = this.game;
+    const P = g.player;
+    const has = (id) => !!(P.inVehicle && P.inVehicle.fuse && P.inVehicle.fuse.parts && P.inVehicle.fuse.parts.some((q) => q.item === id));
+    if (!P.inVehicle || !has('turbo')) return;
+    const T = g.tray;
+    if (!has('wing')) {
+      if (!(T && T.knows && T.knows('wing'))) return;
+      const ok = yield* this.penLesson('wing', 'Open the pen and tap <b>wings</b> - you drew them, they are yours', 'tapWings', null);
+      if (!ok || !has('wing') || !has('turbo')) return;
+    }
+    this.objective('Turbo and wings together: <b>turbo</b>, then <b>take off</b>');
+    this.howto('combo');
+    let t = 0;
+    let both = 0;
+    yield () => {
+      t += this.dtR;
+      const v = P.inVehicle;
+      const boost = g.input.boost || g.input.keys.has('ShiftLeft') || g.input.keys.has('ShiftRight');
+      if (v && v.air && boost && v.pos.y - groundHeight(v.pos.x, v.pos.z) > 2) both += this.dtR;
+      return both > 2.5 || !v || t > life;
+    };
+    this.lessonEnd = { ...(this.lessonEnd || {}), combo: both > 2.5 ? 'flew' : 'timeout' };
+    if (both > 2.5) {
+      g.hud.toast(tr('טורבו + כנפיים: ממריאים מוקדם יותר וטסים מהר יותר', 'Turbo + wings: you take off sooner and fly faster'), 'good', 4.5);
+      if (g.audio) g.audio.play('cheer', 0.45);
+    }
+    yield 1.5;
   }
 
   // 6. (R27) a weapon from the library, on foot: the pencil rifle - the pencil draws it first, then the player over its
