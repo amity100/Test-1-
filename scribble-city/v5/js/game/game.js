@@ -1365,6 +1365,8 @@ CPU ${c && c.cpuE ? c.cpuE.toFixed(1) : '?'}ms · frame ${c && c.ema ? c.ema.toF
     // one error in the middle of one - and the picture stood still for good, the game stuck and nothing said, as on a phone in
     // the test route. Now the error is noted (loopError) and the next frame is asked for all the same)
     const tick = (ts) => {
+      // (R36: the page is loading again in the other language, its graphics let go - main.js __releaseGpu: the loop stops)
+      if (window.__releasing) return;
       try {
         tickBody(ts);
       } catch (e) {

@@ -92,6 +92,9 @@ let progStep = 'fonts';
 let progIn = 0;
 function progress(step, within = 0) {
   if (step) progStep = step;
+  // (R36: for the loading screen's "still working" line, index.html)
+  window.__loadStep = progStep;
+  window.__loadWait = gpuW.ms > 500 ? `gpu ${(gpuW.ms / 1000).toFixed(1)}s/${gpuW.capped}` : '';
   progIn = Math.max(0, Math.min(1, within));
   let p = 0;
   for (const k of ORDER) {
@@ -196,7 +199,9 @@ async function uploadGradually(renderer, group, step, kit = uploadKit()) {
       sc.clear();
       budget = 0;
       progress(step, (i + 1) / list.length);
-      await gpuBreath(0);
+      // (R36: a plain breath - these parts draw nothing, and waiting for the card after each added a quarter second of nothing to
+      // each of some thirty, here; they are kept small, 8 MB)
+      await new Promise((r) => setTimeout(r, 0));
     }
   }
   rt.dispose();
@@ -284,6 +289,10 @@ async function boot() {
   const low = touch || params.has('low');
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('test') });
   gpuGL = renderer.getContext();
+  // (R36: a graphics card lost while loading - said on the loading screen, index.html; not when the page lets it go itself)
+  renderer.domElement.addEventListener('webglcontextlost', () => {
+    if (!window.__releasing) window.__glLost = true;
+  });
   // (R36: before the page loads again in another language, what this one gave the graphics card let go at once - ui/startlang.js)
   window.__releaseGpu = () => {
     window.__releasing = true;
@@ -922,7 +931,7 @@ async function picturesUp(renderer, scene) {
     progress('pictures', (i + 1) / list.length);
     if (sent > 24e6) {
       sent = 0;
-      await gpuBreath(0);
+      await new Promise((r) => setTimeout(r, 0));
       continue;
     }
     const b = breathe('pictures');

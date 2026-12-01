@@ -80,8 +80,36 @@
   var q = new URLSearchParams(location.search);
   if (q.has('test') || q.has('noloader')) L.className = 'gone';
   var shown = 0;
+  // (R36, the owner: "it sticks while loading". When the bar has not moved for ten seconds, a small line under it says where the
+  // load is and for how long - a picture of the screen then says which step it is; and if the graphics card was lost, it says so)
+  var movedAt = Date.now();
+  var stillShown = false;
+  setInterval(function () {
+    if (L.classList.contains('done') || L.classList.contains('gone')) return;
+    var s = Math.round((Date.now() - movedAt) / 1000);
+    if (s < 10 && !window.__glLost) return;
+    var st = document.getElementById('ld-status');
+    var he = document.documentElement.lang === 'he';
+    var line = document.getElementById('ld-wait');
+    if (!line) {
+      line = document.createElement('div');
+      line.id = 'ld-wait';
+      var m = L.querySelector('.ld-meter');
+      if (m) m.appendChild(line);
+    }
+    var step = window.__loadStep || '';
+    line.textContent = window.__glLost
+      ? (he ? 'כרטיס המסך התנתק מהדפדפן - כדאי לרענן את הדף' : 'The graphics card was lost by the browser - try reloading the page')
+      : (he ? 'עדיין עובד: ' : 'Still working: ') + step + ' · ' + s + (he ? ' שנ׳' : ' s') + (window.__loadWait ? ' · ' + window.__loadWait : '');
+    stillShown = true;
+  }, 1000);
   window.__loadProgress = function (p) {
     p = Math.max(shown, Math.min(1, +p || 0));
+    if (p > shown + 0.0005) {
+      movedAt = Date.now();
+      var w = document.getElementById('ld-wait');
+      if (w && stillShown && !window.__glLost) w.textContent = '';
+    }
     shown = p;
     L.style.setProperty('--p', p.toFixed(4));
     var pc = document.getElementById('ld-pct');

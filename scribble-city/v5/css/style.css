@@ -2303,3 +2303,4 @@ body.touch.photo-ready #btn-aim { display: none !important; }
 #ld-lang .lang-pick { pointer-events: auto; flex-basis: auto; margin: 0; }
 #ld-lang .lang-pick button:disabled { opacity: 0.7; cursor: wait; }
 #loader.gone #ld-lang { display: none; }
+#ld-wait { margin-top: 4px; font-size: 12px; color: rgba(255, 248, 236, 0.75); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8); min-height: 1em; }
