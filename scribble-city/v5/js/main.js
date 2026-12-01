@@ -43,6 +43,8 @@ if (params.has('perftest')) {
 }
 
 function fatal(err) {
+  // (R36: the page is going - loading again in the other language - and its graphics let go: nothing broke)
+  if (window.__releasing) return;
   const el = document.getElementById('fatal');
   el.classList.remove('hidden');
   el.textContent = tr('אופס, משהו נשבר:\n', 'Oops, something broke:\n') + (err && (err.stack || err.message) ? err.stack || err.message : String(err));
@@ -81,7 +83,10 @@ function setStatus(t) {
 
 // (v5, ROADMAP 18.9) how far the load has got, 0..1 - the loading screen's bar (index.html #loading):
 // each step its share of the whole, as long as they take on a computer; within a step, by its parts
-const SHARE = { fonts: 0.03, city: 0.36, mainland: 0.02, upload: 0.03, shadow: 0.03, people: 0.1, nav: 0.02, pens: 0.03, init: 0.14, pictures: 0.04, shaders: 0.2 };
+// (R36, the owner: "the loading sticks". Counted here: the upload to the card is the longest step of all - 28 to 66 s of a load of
+// 60 to 130 - and it had 3% of the bar: the bar stood at 41-43% for most of a minute, a load that looked stopped. Now each step its
+// share as counted)
+const SHARE = { fonts: 0.02, city: 0.22, mainland: 0.01, upload: 0.3, shadow: 0.04, people: 0.05, nav: 0.01, pens: 0.02, init: 0.07, pictures: 0.08, shaders: 0.18 };
 const ORDER = Object.keys(SHARE);
 let progStep = 'fonts';
 let progIn = 0;
@@ -227,33 +232,38 @@ async function loadFonts() {
 
 const frame = () => new Promise((r) => setTimeout(r, 10));
 // (R35) a breath that waits for the graphics card itself: a task's end is only where its work was handed over - five parts handed over
-// in 60 ms reach the card all at once all the same. A fence after them, looked at from a timer till the card has done them (at most a
-// second, then on as before), then a gap of its own (gap ms)
+// in 60 ms reach the card all at once all the same.
+// (R36, the owner: "the loading sticks, and it is slow". R35 waited for the card to finish each part before the next was even made:
+// the page and the card took turns, each idle while the other worked - the upload here went from 28 to 66 s. Now one part waits only
+// for the part before it: the card always has the next one in hand, and never more than two at once. At most a quarter of a second)
 let gpuGL = null;
+let gpuPrev = null;
 async function gpuBreath(gap = 10) {
   const gl = gpuGL;
   if (gl && gl.fenceSync) {
-    let s = null;
     try {
-      s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
-      const t0 = performance.now();
-      for (;;) {
-        await new Promise((r) => setTimeout(r, 2));
-        const st = gl.clientWaitSync(s, 0, 0);
-        if (st !== gl.TIMEOUT_EXPIRED) break;
-        if (performance.now() - t0 > 1000) {
-          gpuW.capped++;
-          break;
+      const prev = gpuPrev;
+      gpuPrev = s;
+      if (prev) {
+        const t0 = performance.now();
+        for (;;) {
+          if (gl.clientWaitSync(prev, 0, 0) !== gl.TIMEOUT_EXPIRED) break;
+          if (performance.now() - t0 > 250) {
+            gpuW.capped++;
+            break;
+          }
+          await new Promise((r) => setTimeout(r, 2));
         }
+        const w = performance.now() - t0;
+        gpuW.ms += w;
+        gpuW.max = Math.max(gpuW.max, w);
+        gl.deleteSync(prev);
       }
-      const w = performance.now() - t0;
-      gpuW.ms += w;
-      gpuW.max = Math.max(gpuW.max, w);
     } catch (e) {
       // (as before: the timer alone)
     }
-    if (s) gl.deleteSync(s);
   }
   await new Promise((r) => setTimeout(r, gap));
 }
@@ -274,6 +284,17 @@ async function boot() {
   const low = touch || params.has('low');
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('test') });
   gpuGL = renderer.getContext();
+  // (R36: before the page loads again in another language, what this one gave the graphics card let go at once - ui/startlang.js)
+  window.__releaseGpu = () => {
+    window.__releasing = true;
+    try {
+      renderer.dispose();
+    } catch (e) {
+      // (the context goes all the same, below)
+    }
+    const ext = gpuGL && gpuGL.getExtension('WEBGL_lose_context');
+    if (ext) ext.loseContext();
+  };
   // the screen at (up to) twice its CSS pixels; the drawing itself is made at its own scale of
   // that and brought up sharp (see Pipeline.scale), so a phone shows crisp lines
   const pr = Math.min(window.devicePixelRatio || 1, 2);
@@ -653,6 +674,7 @@ async function boot() {
   const open = () => {
     setStatus('');
     progress('shaders', 1);
+    if (window.__langHome) window.__langHome();
     if (window.__loadDone) window.__loadDone();
     startBtn.disabled = false;
     // (round 16: in the language chosen on the start screen - ui/startlang.js)

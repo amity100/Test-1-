@@ -89,15 +89,43 @@ export function setupStartLang() {
       const was = lang();
       setLang(b.dataset.l);
       if (lang() !== was) {
+        // (R36, the owner: "in Hebrew it does not even load". The language was there to be chosen only once the whole game had
+        // loaded - and choosing it loaded the whole game again, at once, while the first one's city still filled the graphics
+        // card. Now the choice is on the loading screen from its first moment (chosen then, little is lost), and before the page
+        // loads again what the first one gave the card is let go (main.js __releaseGpu). The loading screen says so meanwhile)
+        pick.querySelectorAll('button').forEach((x) => {
+          x.disabled = true;
+          x.classList.toggle('on', x.dataset.l === lang());
+        });
+        const st = $('ld-status');
+        if (st) st.textContent = lang() === 'he' ? 'עוברים לעברית…' : 'Switching to English…';
         try {
-          location.reload();
-          return;
+          if (window.__releaseGpu) window.__releaseGpu();
         } catch (err) {
-          // (cannot: the start screen's own words at least)
+          // (the page's going lets it go all the same)
         }
+        // (a breath for the card to let go, and for the words to be seen)
+        setTimeout(() => {
+          try {
+            location.reload();
+          } catch (err) {
+            applyStartLang();
+          }
+        }, 150);
+        return;
       }
       applyStartLang();
     });
+    // (R36) on the loading screen from its first moment - main.js boot, before the city is built
+    const slot = $('ld-lang');
+    const home = pick.parentElement;
+    if (slot) {
+      slot.appendChild(pick);
+      // (and once loaded, back with the start buttons, as it was - main.js open)
+      window.__langHome = () => {
+        if (home && pick.parentElement !== home) home.insertBefore(pick, home.firstChild);
+      };
+    }
   }
   applyStaticLang();
   applyStartLang();

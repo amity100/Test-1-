@@ -1009,6 +1009,8 @@ CPU ${c && c.cpuE ? c.cpuE.toFixed(1) : '?'}ms · frame ${c && c.ema ? c.ema.toF
   }
 
   renderFrame() {
+    // (R36: the page is loading again in the other language, its graphics let go - main.js __releaseGpu: nothing more to draw)
+    if (window.__releasing) return;
     this.fpsTick();
     // (ROADMAP 20: the look by where the camera is - render/look.js)
     lookFrame(this);
