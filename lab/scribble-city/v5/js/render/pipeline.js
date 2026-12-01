@@ -1611,7 +1611,7 @@ export class Pipeline {
         }
         for (const o of hid) o.visible = true;
         hid.length = 0;
-        await breath();
+        await breath(gi + 1, groups.length);
       }
     } finally {
       for (const o of hid) o.visible = true;

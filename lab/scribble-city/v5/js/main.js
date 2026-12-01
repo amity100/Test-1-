@@ -680,6 +680,65 @@ async function boot() {
   if (pst) scene.remove(pst);
   const allProgs = [...new Set(progs)];
   const startBtn = document.getElementById('start-btn');
+  // (R37, the owner: "when you come to press 'Into the city' it is super stuck". The button is open before the game can run - the
+  // graphics card still making its shaders, then the city's first draws (run, below) - so that the title is up sooner. Pressed in that
+  // time, the loading page went at once, the mouse was taken, and the screen stayed black: counted here, pressed the moment it opened,
+  // 40 s of black with nothing moving before the game drew a frame. Now a press then is held: the loading page stays, the button says
+  // how far ("Starting… 63%"), and the game goes in by itself the moment it is ready. What only a click may do - the sound, the mouse
+  // taken, a phone's full screen - is done at the press itself)
+  let gameReady = false;
+  let held = null;
+  let heldTick = 0;
+  const holdEarly = (e) => {
+    if (gameReady) return;
+    const b = e.target && e.target.closest ? e.target.closest('#start-btn, #continue-btn') : null;
+    if (!b || b.disabled) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    if (held) return;
+    held = b;
+    try {
+      game.audio.init();
+    } catch (err) {
+      // (the sound starts with the game, as before)
+    }
+    try {
+      if (touch) {
+        if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+        if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+      } else game.input.requestLock(true);
+    } catch (err) {
+      // (asked again as the game begins)
+    }
+    document.body.classList.add('start-held');
+    const label = b.firstChild && b.firstChild.nodeType === 3 ? b.firstChild : null;
+    const was = label ? label.textContent : b.textContent;
+    const show = () => {
+      const pc = Math.min(99, Math.round((window.__startProg || 0) * 100));
+      const t = tr(`מתחילים… ${pc}%`, `Starting… ${pc}%`);
+      if (label) label.textContent = t;
+      else b.textContent = t;
+    };
+    show();
+    heldTick = setInterval(show, 250);
+    held.restore = () => {
+      if (label) label.textContent = was;
+      else b.textContent = was;
+    };
+  };
+  window.addEventListener('click', holdEarly, true);
+  // (run's end: a held press goes in now)
+  const letIn = () => {
+    gameReady = true;
+    window.removeEventListener('click', holdEarly, true);
+    if (!held) return;
+    clearInterval(heldTick);
+    held.restore();
+    document.body.classList.remove('start-held');
+    const b = held;
+    held = null;
+    b.click();
+  };
   const open = () => {
     setStatus('');
     progress('shaders', 1);
@@ -715,7 +774,9 @@ async function boot() {
       }
       await gpuBreath();
     }
+    window.__startProg = 0.72;
     if (catalog) await warmCatalog(game, catalog, !whole);
+    window.__startProg = 0.75;
     // (and shown with the frame's numbers, F3: game/perf.js - the whole of it from the page's start)
     game.loadSteps = loadT;
     // (R28: the whole still city drawn once behind the loading page - render/pipeline.js preroll; ?nopreroll: as it was)
@@ -728,7 +789,11 @@ async function boot() {
           if (game.lastCenter) pipe.preroll(game.lastCenter);
         } else {
           await gpuBreath();
-          if (game.lastCenter) game.prerollParts = await pipe.prerollGradually(game.lastCenter, gpuBreath);
+          if (game.lastCenter)
+            game.prerollParts = await pipe.prerollGradually(game.lastCenter, (i, k) => {
+              window.__startProg = 0.75 + (0.25 * i) / Math.max(1, k);
+              return gpuBreath();
+            });
         }
       } catch (e) {
         console.warn('preroll', e);
@@ -748,6 +813,7 @@ async function boot() {
       game.perf.autoBench(/quick$/.test(pt) && pt !== '' , pt.startsWith('focus') ? 'focus' : pt.startsWith('island') ? 'island' : 'route');
     }
     window.__ready = true;
+    letIn();
     console.log('load steps (ms)', JSON.stringify(loadT));
     // (the pens' shaders for the other way of drawing, made ready in the background a little after
     // the game begins - for trying the two in play: render/pipeline.js prepareOtherPens)
@@ -874,6 +940,7 @@ async function shadersReady(renderer, progs) {
       }
       setStatus(tr(`מכינים את העטים… ${i + 1}/${n}`, `Getting the pens ready… ${i + 1}/${n}`));
       progress('shaders', (i + 1) / n);
+      window.__startProg = (0.7 * (i + 1)) / n;
       await new Promise((r) => setTimeout(r, 0));
     }
     return;
@@ -883,6 +950,7 @@ async function shadersReady(renderer, progs) {
     let left = 0;
     for (const p of progs) if (!p.isReady()) left++;
     progress('shaders', (n - left) / Math.max(1, n));
+    window.__startProg = (0.7 * (n - left)) / Math.max(1, n);
     if (!left || performance.now() - t0 > 120000) return;
     setStatus(tr(`מכינים את העטים… ${n - left}/${n}`, `Getting the pens ready… ${n - left}/${n}`));
     await new Promise((r) => setTimeout(r, 60));
