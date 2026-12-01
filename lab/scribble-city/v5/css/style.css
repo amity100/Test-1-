@@ -2297,3 +2297,10 @@ body.touch.photo-ready #btn-aim { display: none !important; }
 #btn-enter.as-draw .ico { visibility: hidden; }
 #btn-enter.as-draw::after { content: '✎'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 800 26px var(--font-ui); color: var(--ink, #1b1430); }
 #btn-enter.as-draw { position: relative; }
+/* (R36) the language on the loading screen from its first moment: under the bar, between its words and its percent; once loaded it goes back to the start buttons (ui/startlang.js) */
+#ld-lang { position: absolute; bottom: max(calc(4.5vh - 10px), 6px); left: 0; right: 0; z-index: 6; display: flex; justify-content: center; pointer-events: none; }
+#loader.done #ld-lang { display: none; }
+#ld-lang .lang-pick { pointer-events: auto; flex-basis: auto; margin: 0; }
+#ld-lang .lang-pick button:disabled { opacity: 0.7; cursor: wait; }
+#loader.gone #ld-lang { display: none; }
+#ld-wait { margin-top: 4px; font-size: 12px; color: rgba(255, 248, 236, 0.75); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8); min-height: 1em; }
