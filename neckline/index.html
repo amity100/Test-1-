@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <title>קו עורף – עוזר תספורת</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="view"></canvas>
+
+  <!-- Start screen -->
+  <section id="start" class="screen">
+    <div class="card">
+      <h1>✂️ קו עורף</h1>
+      <p class="lead">מכוונים את המצלמה לעורף, והכלי מראה בזמן אמת <b>איפה לעבור קו</b> ו<b>אילו שערות עוד להוריד</b>.</p>
+      <ul class="tips">
+        <li>💡 אור חזק על העורף</li>
+        <li>📱 הכי נוח: הטלפון על מעמד מאחורי הגב, המסך מול מי שמספרת</li>
+        <li>🙇 הראש זקוף ומעט מורכן קדימה</li>
+      </ul>
+      <button id="camBtn" class="big">📷 הפעלת מצלמה</button>
+      <label class="big secondary" for="fileIn">🖼️ בדיקה על תמונה</label>
+      <input id="fileIn" type="file" accept="image/*" hidden />
+      <p id="startErr" class="err" hidden></p>
+      <button id="helpBtn0" class="link">איך עושים את זה נכון? ←</button>
+    </div>
+  </section>
+
+  <!-- Live HUD -->
+  <header id="hud" hidden>
+    <div id="msg" data-level="setup">מחפש עורף…</div>
+    <div id="sub"></div>
+  </header>
+
+  <footer id="bar" hidden>
+    <div class="styles" role="radiogroup" aria-label="סגנון">
+      <button data-style="taper" class="on">מדורג</button>
+      <button data-style="rounded">מעוגל</button>
+      <button data-style="square">מרובע</button>
+    </div>
+    <div class="row">
+      <button id="lockBtn" title="נעילת הקו במקום">🔓 נעילת קו</button>
+      <button id="upBtn" title="להזיז את הקו למעלה">▲</button>
+      <span id="offset">קו אוטומטי</span>
+      <button id="downBtn" title="להזיז את הקו למטה">▼</button>
+    </div>
+    <div class="row">
+      <button id="voiceBtn">🔊 קול</button>
+      <button id="torchBtn" hidden>🔦 פנס</button>
+      <button id="helpBtn">❓ הסבר</button>
+      <button id="backBtn">✕</button>
+    </div>
+  </footer>
+
+  <!-- Help -->
+  <section id="help" class="screen" hidden>
+    <div class="card scroll">
+      <h2>איך עושים עורף נכון</h2>
+      <h3>מה רואים על המסך</h3>
+      <ul>
+        <li><span class="sw green"></span> <b>הקו הירוק</b> – עד כאן מורידים. הכלי קובע אותו לבד לפי קו השיער הטבעי.</li>
+        <li><span class="sw red"></span> <b>אדום</b> – שערות שעוד צריך להוריד.</li>
+        <li><span class="sw pink"></span> <b>ורוד שקוף</b> – האזור שצריך להיות נקי.</li>
+        <li><span class="sw yellow"></span> <b>קווים צהובים</b> (בסגנון מדורג) – עד איפה לעבור עם כל מסרק.</li>
+      </ul>
+      <h3>הכללים שהכלי עובד לפיהם</h3>
+      <ol>
+        <li><b>לא עולים מעל קו השיער הטבעי.</b> קו שמורם גבוה מדי נראה רע כשהשיער צומח.</li>
+        <li><b>הרוחב לפי הצוואר</b> – הקו לא יוצא מצידי הצוואר.</li>
+        <li><b>סימטריה</b> – שני הצדדים באותו גובה.</li>
+        <li><b>מדורג</b> הוא ברירת המחדל: הכי טבעי ומתאים לרוב האנשים.</li>
+      </ol>
+      <h3>שלב אחרי שלב</h3>
+      <ol>
+        <li>לשבת זקוף, הראש מעט מורכן קדימה. להדליק אור חזק.</li>
+        <li>לכוון את המצלמה כך שקו השיער יהיה באמצע המסך, ולחכות שהקו הירוק יתייצב. אפשר ללחוץ <b>נעילת קו</b>.</li>
+        <li>מכונה <b>בלי מסרק</b>: להוריד את כל מה שמתחת לקו, בתנועות קצרות מלמטה למעלה, עד הקו ולא מעבר.</li>
+        <li>לחדד את הקו: להפוך את המכונה (הלהב כלפי מטה) ולעבור בעדינות לאורך הקו הירוק.</li>
+        <li><b>מדורג:</b> מסרק 1 עד הקו הצהוב הראשון, ואז מסרק 2 עד הקו הצהוב השני – בתנועת "כף" החוצה, כדי שלא יישאר פס.</li>
+        <li>להתחיל מהאמצע ולהתקדם לצדדים. לעצור מדי פעם ולהסתכל על המסך – כשכתוב <b>"נקי ✓"</b> סיימתם.</li>
+      </ol>
+      <h3>חשוב לדעת</h3>
+      <ul>
+        <li>אם מתלבטים – להוריד פחות. תמיד אפשר להוריד עוד.</li>
+        <li>נקודה אדומה שלא נעלמת אחרי כמה מעברים היא כנראה שומה או צל – להתעלם.</li>
+        <li>הזיהוי הכי טוב עם שיער כהה ואור חזק. שיער בהיר או אפור מזוהה פחות טוב.</li>
+        <li>"ימין" ו"שמאל" – כמו שרואים על המסך (זה גם הצד של מי שמסתפר).</li>
+        <li>הכלי עוזר, לא מחליף שיקול דעת.</li>
+      </ul>
+      <button id="helpClose" class="big">הבנתי</button>
+    </div>
+  </section>
+
+  <div id="modelStatus"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
