@@ -204,6 +204,7 @@ class Atlas {
   // the cells asked for so far, drawn (n at a time: a generator that yields between them)
   *drawSteps(n = 6) {
     let k = 0;
+    let group = [];
     while (this.todo.length) {
       const [cell, draw] = this.todo.shift();
       const g = this.g;
@@ -216,12 +217,71 @@ class Atlas {
       // not bleed the next cell in)
       draw(g, cell.w, cell.h, this.rng);
       g.restore();
-      bleed(g, cell);
-      if (++k % n === 0) yield;
+      group.push(cell);
+      if (++k % n === 0) {
+        this.bleedAll(group);
+        group = [];
+        yield;
+      }
     }
+    this.bleedAll(group);
     // (sent to the card once more only when something new was drawn on it)
     if (k || !this.done) this.tex.needsUpdate = true;
     this.done = true;
+    // (the copy the margins were drawn from: let go)
+    if (this.copy) {
+      this.copy.width = this.copy.height = 0;
+      this.copy = null;
+    }
+  }
+
+  // (R39, the owner: "it still sticks in the middle of the loading") the margins of these cells, each from a copy of the picture
+  // made for all of them. Until now each cell's margin was drawn from the picture onto the picture itself, four times a cell: a
+  // browser cannot read a picture it is drawing on, so each of those took a copy of the whole picture first - 25 MB, some 1,800
+  // times over, in one go when the city's first shop was built. The page stood still for all of it: 14 s on the test machine,
+  // and seconds on any (on a computer whose card keeps the picture, the card - and with it the whole window). The cells' own
+  // places do not touch, so a copy has every cell of the group as it was drawn. Two copies, in the order the margins were always
+  // drawn - above and below first, then left and right from the picture with those on it (the corners come from them) - so the
+  // picture comes out the same, pixel for pixel
+  bleedAll(cells) {
+    if (!cells.length) return;
+    let y0 = H;
+    let y1 = 0;
+    for (const c of cells) {
+      y0 = Math.min(y0, c.y - PAD);
+      y1 = Math.max(y1, c.y + c.h + PAD);
+    }
+    y0 = Math.max(0, y0);
+    y1 = Math.min(H, y1);
+    if (!this.copy) {
+      this.copy = document.createElement('canvas');
+      this.copy.width = W;
+      this.copy.height = H;
+    }
+    const from = this.copy;
+    const cg = from.getContext('2d');
+    // the rows these cells are in, as they are now - in place of whatever the copy had there
+    const take = () => {
+      cg.save();
+      cg.beginPath();
+      cg.rect(0, y0, W, y1 - y0);
+      cg.clip();
+      cg.globalCompositeOperation = 'copy';
+      cg.drawImage(this.c, 0, y0, W, y1 - y0, 0, y0, W, y1 - y0);
+      cg.restore();
+    };
+    const g = this.g;
+    const p = PAD - 1;
+    take();
+    for (const c of cells) {
+      g.drawImage(from, c.x, c.y, c.w, 1, c.x, c.y - p, c.w, p);
+      g.drawImage(from, c.x, c.y + c.h - 1, c.w, 1, c.x, c.y + c.h, c.w, p);
+    }
+    take();
+    for (const c of cells) {
+      g.drawImage(from, c.x, c.y - p, 1, c.h + p * 2, c.x - p, c.y - p, p, c.h + p * 2);
+      g.drawImage(from, c.x + c.w - 1, c.y - p, 1, c.h + p * 2, c.x + c.w, c.y - p, p, c.h + p * 2);
+    }
   }
 
   // every cell asked for so far, drawn now (the first shop of the new kind built with its block)
@@ -230,15 +290,6 @@ class Atlas {
     const it = this.drawSteps(1e9);
     while (!it.next().done);
   }
-}
-
-// the cell's border pixels copied out into its padding
-function bleed(g, c) {
-  const p = PAD - 1;
-  g.drawImage(g.canvas, c.x, c.y, c.w, 1, c.x, c.y - p, c.w, p);
-  g.drawImage(g.canvas, c.x, c.y + c.h - 1, c.w, 1, c.x, c.y + c.h, c.w, p);
-  g.drawImage(g.canvas, c.x, c.y - p, 1, c.h + p * 2, c.x - p, c.y - p, p, c.h + p * 2);
-  g.drawImage(g.canvas, c.x + c.w - 1, c.y - p, 1, c.h + p * 2, c.x + c.w, c.y - p, p, c.h + p * 2);
 }
 
 let ATLAS = null;

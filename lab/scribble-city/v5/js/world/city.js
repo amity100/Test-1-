@@ -231,9 +231,19 @@ export async function buildCity(scene, o = {}) {
   // (v5: the pens with little of them in the whole city, one draw each, kit.js; not the ones
   // hidden by distance, nor the rooms)
   await breathe('pens');
-  const meshes = ctx.B.flush(group, { static: true, merge, whole: { max: 25000, ok: (pens) => !pens.some((p) => small.has(p) || far.has(p)) } });
+  // (R39: a draw at a time, a breath between them - kit.js flushSteps, as the mainland's blocks always were. The two in one go
+  // each were the page held for 2 s at the end of the city, on the test machine)
+  const flushed = async (batch, opts, label) => {
+    const it = batch.flushSteps(group, { ...opts, steps: true });
+    for (;;) {
+      const r = it.next();
+      if (r.done) return r.value;
+      await breathe(label);
+    }
+  };
+  const meshes = await flushed(ctx.B, { static: true, merge, whole: { max: 25000, ok: (pens) => !pens.some((p) => small.has(p) || far.has(p)) } }, 'meshes');
   await breathe('meshes');
-  const rooms = ctx.R.flush(group, { static: true, indoor: true, merge });
+  const rooms = await flushed(ctx.R, { static: true, indoor: true, merge }, 'rooms');
   await breathe('rooms');
   for (const m of rooms) m.renderOrder = 1;
   const special = new Set(['big', 'blvd', 'skyline', 'bridge', 'farN', 'beach', 'whole', 'hills', 'shore']);
