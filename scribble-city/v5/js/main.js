@@ -1,3 +1,5 @@
+// (R39: the load's own report from the device - first, so that it is there from the page's first moment: core/loadlog.js)
+import { LL } from './core/loadlog.js';
 import * as THREE from 'three';
 import { shared, pens, mergeMoving, tier } from './render/materials.js';
 import { Settings } from './core/settings.js';
@@ -45,6 +47,7 @@ if (params.has('perftest')) {
 function fatal(err) {
   // (R36: the page is going - loading again in the other language - and its graphics let go: nothing broke)
   if (window.__releasing) return;
+  LL.error(err);
   const el = document.getElementById('fatal');
   el.classList.remove('hidden');
   el.textContent = tr('אופס, משהו נשבר:\n', 'Oops, something broke:\n') + (err && (err.stack || err.message) ? err.stack || err.message : String(err));
@@ -69,6 +72,7 @@ function mark(name) {
   const row = [name, Math.round(now - loadAt)];
   if (gpuW.ms) row.push(Math.round(gpuW.ms), Math.round(gpuW.max), gpuW.capped);
   loadT.push(row);
+  LL.mark(row);
   gpuW.ms = gpuW.max = gpuW.capped = 0;
   loadAt = now;
 }
@@ -86,12 +90,74 @@ function setStatus(t) {
 // (R36, the owner: "the loading sticks". Counted here: the upload to the card is the longest step of all - 28 to 66 s of a load of
 // 60 to 130 - and it had 3% of the bar: the bar stood at 41-43% for most of a minute, a load that looked stopped. Now each step its
 // share as counted)
-const SHARE = { fonts: 0.02, city: 0.22, mainland: 0.01, upload: 0.3, shadow: 0.04, people: 0.05, nav: 0.01, pens: 0.02, init: 0.07, pictures: 0.08, shaders: 0.18 };
+// (R39: those counts were the test machine's of that week - its "upload" was half a minute, and in the next week's half a second. No
+// one machine's counts are another's: the city is the processor's work, the upload and the shaders the card's. So the shares are
+// this device's own - how long each step took the last time it loaded the game to its end (kept in the browser's storage, keepShares
+// below); the first time, a guess: the processor's steps as counted, and room for the card's)
+const SHARE = { fonts: 0.02, city: 0.34, mainland: 0.01, upload: 0.06, shadow: 0.12, people: 0.08, nav: 0.01, pens: 0.02, init: 0.13, pictures: 0.07, shaders: 0.14 };
 const ORDER = Object.keys(SHARE);
+const SHARE_KEY = 'sc5-loadshare';
+try {
+  const last = JSON.parse(localStorage.getItem(SHARE_KEY) || 'null');
+  if (last && last.v === 1 && last.ms) {
+    let sum = 0;
+    let ok = true;
+    for (const k of ORDER) {
+      const v = last.ms[k];
+      if (typeof v !== 'number' || !(v >= 0) || !isFinite(v)) ok = false;
+      else sum += v;
+    }
+    // (no step less than a hundredth of the bar: it is seen to pass)
+    if (ok && sum > 2000) {
+      let all = 0;
+      for (const k of ORDER) all += SHARE[k] = Math.max(0.01, last.ms[k] / sum);
+      for (const k of ORDER) SHARE[k] /= all;
+    }
+  }
+} catch (e) {
+  // (no storage, or not ours: the guess)
+}
+// (the shaders are made behind the title, the bar already gone: not a part of it - but where the game starts by itself, the tools')
+if (!(params.has('test') || params.has('autostart'))) {
+  SHARE.shaders = 0;
+  let all = 0;
+  for (const k of ORDER) all += SHARE[k];
+  for (const k of ORDER) SHARE[k] /= all;
+}
 let progStep = 'fonts';
 let progIn = 0;
+// (how long each step took, this load: the next load's shares)
+const stepMs = {};
+let stepAt = performance.now();
+// (a page not in front is slowed by the browser itself: such a load's times are not the device's)
+let loadHidden = typeof document !== 'undefined' && document.hidden;
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) loadHidden = true;
+  });
+}
+let sharesKept = false;
+function keepShares() {
+  if (sharesKept) return;
+  sharesKept = true;
+  const now = performance.now();
+  stepMs[progStep] = (stepMs[progStep] || 0) + now - stepAt;
+  if (loadHidden) return;
+  try {
+    const ms = {};
+    for (const k of ORDER) ms[k] = Math.round(stepMs[k] || 0);
+    localStorage.setItem(SHARE_KEY, JSON.stringify({ v: 1, ms }));
+  } catch (e) {
+    // (no storage: the guess again next time)
+  }
+}
 function progress(step, within = 0) {
-  if (step) progStep = step;
+  if (step && step !== progStep) {
+    const now = performance.now();
+    if (!sharesKept) stepMs[progStep] = (stepMs[progStep] || 0) + now - stepAt;
+    stepAt = now;
+    progStep = step;
+  }
   // (R36: for the loading screen's "still working" line, index.html)
   window.__loadStep = progStep;
   window.__loadWait = gpuW.ms > 500 ? `gpu ${(gpuW.ms / 1000).toFixed(1)}s/${gpuW.capped}` : '';
@@ -105,6 +171,7 @@ function progress(step, within = 0) {
     p += SHARE[k];
   }
   if (window.__loadProgress) window.__loadProgress(Math.min(1, p));
+  LL.at(progStep, Math.min(1, p));
 }
 
 // (v5, ROADMAP 18.9) a breath for the page while it loads: after some 40 ms of work, the thread given
@@ -126,20 +193,20 @@ function breathe(label) {
       breathAt = performance.now();
       r();
     };
-    if (!breathPort || breathN % 8 === 0) setTimeout(done, 0);
+    // (R39: and by a message alone while the page is not in front - pause, below)
+    if (!breathPort || (breathN % 8 === 0 && !document.hidden)) setTimeout(done, 0);
     else {
-      breathDone = done;
+      breathQ.push(done);
       breathPort.postMessage(0);
     }
   });
 }
-let breathDone = null;
+const breathQ = [];
 let breathPort = null;
 try {
   const ch = new MessageChannel();
   ch.port1.onmessage = () => {
-    const d = breathDone;
-    breathDone = null;
+    const d = breathQ.shift();
     if (d) d();
   };
   breathPort = ch.port2;
@@ -154,6 +221,30 @@ try {
 // (R34: what it draws with - made before the city's pens are asked for, so that its shader is first in the card's line)
 function uploadKit() {
   return { rt: new THREE.WebGLRenderTarget(4, 4), sc: new THREE.Scene(), basic: new THREE.MeshBasicMaterial(), cam: new THREE.OrthographicCamera(-1e6, 1e6, 1e6, -1e6, -1e6, 1e6) };
+}
+
+// (R39, the owner: "it still sticks in the middle of the loading". A computer's graphics card makes shaders alongside the page
+// (Chrome on Direct3D: KHR_parallel_shader_compile - the owner's computer has it; the test browser's software card never had, so
+// nothing here ever showed it): a shader asked for is not made yet, and the first draw with it - or the first question about it
+// - holds the whole page, and in Chrome every page's picture, until it is. With the extension put on for the test browser
+// (tools/perf/shaderwait.mjs), three places in the load did just that: the city's upload (its plain pen), the sun's view of the
+// whole city (two of the sun's pens - "The sun is setting over the city…", the middle of the bar), and the first frame behind the
+// title (two more, asked for but never waited for). Now each waits here first - a question that does not wait, asked again
+// every 40 ms, the page alive and the bar saying so. only: just these shaders; none given: every one asked for so far.
+// Where the card makes a shader as it is asked (no extension) there is nothing to wait for. Returns the ms waited)
+async function pensMade(renderer, only = null, onWait = null) {
+  if (!renderer.extensions.has('KHR_parallel_shader_compile')) return 0;
+  const t0 = performance.now();
+  for (;;) {
+    const L = only || renderer.info.programs || [];
+    let left = 0;
+    for (const p of L) if (p && !p.isReady()) left++;
+    const waited = performance.now() - t0;
+    // (never more than two minutes: then what draws next makes what is left, as before)
+    if (!left || waited > 120000) return waited;
+    if (onWait) onWait(L.length - left, L.length, waited);
+    await new Promise((r) => setTimeout(r, 40));
+  }
 }
 
 async function uploadGradually(renderer, group, step, kit = uploadKit()) {
@@ -201,7 +292,7 @@ async function uploadGradually(renderer, group, step, kit = uploadKit()) {
       progress(step, (i + 1) / list.length);
       // (R36: a plain breath - these parts draw nothing, and waiting for the card after each added a quarter second of nothing to
       // each of some thirty, here; they are kept small, 8 MB)
-      await new Promise((r) => setTimeout(r, 0));
+      await pause(0);
     }
   }
   rt.dispose();
@@ -235,7 +326,20 @@ async function loadFonts() {
   }
 }
 
-const frame = () => new Promise((r) => setTimeout(r, 10));
+// (R39) A pause in the load that the browser cannot stretch. A page that is not in front - another tab chosen, the window covered
+// or put away - has its timers held to one a second (Chrome and the others, to save the battery), and the load has hundreds of
+// them: a breath after each part of the city, of the upload, of the shaders. Seconds became minutes - a load that looked stopped
+// in its middle to whoever came back to it. While the page is hidden the pause is a message instead, which is not held; seen, a
+// timer as before
+function pause(ms = 0) {
+  return new Promise((r) => {
+    if (breathPort && document.hidden) {
+      breathQ.push(r);
+      breathPort.postMessage(0);
+    } else setTimeout(r, ms);
+  });
+}
+const frame = () => pause(10);
 // (R35) a breath that waits for the graphics card itself: a task's end is only where its work was handed over - five parts handed over
 // in 60 ms reach the card all at once all the same.
 // (R36, the owner: "the loading sticks, and it is slow". R35 waited for the card to finish each part before the next was even made:
@@ -270,7 +374,7 @@ async function gpuBreath(gap = 10) {
       // (as before: the timer alone)
     }
   }
-  await new Promise((r) => setTimeout(r, gap));
+  await pause(gap);
 }
 
 async function boot() {
@@ -289,6 +393,8 @@ async function boot() {
   const low = touch || params.has('low');
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('test') });
   gpuGL = renderer.getContext();
+  // (R39: what card this is, into the load's report - and, where the report can be read, its calls timed: core/loadlog.js)
+  LL.renderer(renderer);
   // (R36: a graphics card lost while loading - said on the loading screen, index.html; not when the page lets it go itself)
   renderer.domElement.addEventListener('webglcontextlost', () => {
     if (!window.__releasing) window.__glLost = true;
@@ -515,6 +621,12 @@ async function boot() {
 
   // (ROADMAP 18.9: the city up on the graphics card a little at a time, first)
   setStatus(tr('מעלים את העיר…', 'Raising the city…'));
+  // (R39: the upload's own plain pen made first - asked for before all the others, so it is the first the card makes)
+  {
+    const bp = renderer.properties.get(up.basic).currentProgram;
+    const w = bp ? await pensMade(renderer, [bp]) : 0;
+    if (w > 50) LL.event('wait_upload', Math.round(w));
+  }
   await uploadGradually(renderer, world.group, 'upload', up);
   mark('upload');
   setStatus(tr('השמש שוקעת על העיר…', 'The sun is setting over the city…'));
@@ -522,6 +634,18 @@ async function boot() {
   await frame();
   // the sun's view of the whole city, made once (the long evening shadows across every street)
   world.bakeShadows = () => pipe.bakeFarShadows(world.group, new THREE.Box3(new THREE.Vector3(-262, -1, -600), new THREE.Vector3(36, 95, 345)), low ? 2048 : 4096);
+  // (R39: every pen asked for so far made before the sun's view draws with the sun's own - pensMade, above; the bar moves with
+  // them, and after half a second of waiting the line under it counts them)
+  {
+    const said = tr('השמש שוקעת על העיר…', 'The sun is setting over the city…');
+    const w = await pensMade(renderer, null, (made, n, ms) => {
+      progress('shadow', 0.1 + (0.4 * made) / Math.max(1, n));
+      if (ms > 500) setStatus(tr(`מכינים את העטים… ${made}/${n}`, `Getting the pens ready… ${made}/${n}`));
+    });
+    if (w > 500) setStatus(said);
+    if (w > 50) LL.event('wait_shadow', Math.round(w));
+    progress('shadow', 0.5);
+  }
   // (R35: the first one two slices at a time, a breath between - pipe.bakeFarGradually; ?wholepreroll: in one go, as it was)
   try {
     if (params.has('wholepreroll')) world.bakeShadows();
@@ -678,7 +802,6 @@ async function boot() {
   if (pst) scene.add(pst);
   for (const p of pipe.precompile()) progs.push(p);
   if (pst) scene.remove(pst);
-  const allProgs = [...new Set(progs)];
   const startBtn = document.getElementById('start-btn');
   // (R37, the owner: "when you come to press 'Into the city' it is super stuck". The button is open before the game can run - the
   // graphics card still making its shaders, then the city's first draws (run, below) - so that the title is up sooner. Pressed in that
@@ -697,6 +820,7 @@ async function boot() {
     e.preventDefault();
     if (held) return;
     held = b;
+    LL.event('heldPress');
     try {
       game.audio.init();
     } catch (err) {
@@ -745,6 +869,7 @@ async function boot() {
     if (window.__langHome) window.__langHome();
     if (window.__loadDone) window.__loadDone();
     startBtn.disabled = false;
+    LL.event('title');
     // (round 16: in the language chosen on the start screen - ui/startlang.js)
     applyStartLang();
   };
@@ -755,6 +880,9 @@ async function boot() {
   const whole = params.has('wholepreroll');
   const run = async () => {
     mark('shaders ready');
+    // (R39: the bar's steps are done - how long each took kept for this device's next load)
+    keepShares();
+    LL.phase('first draws');
     const cv = renderer.domElement;
     const vis = cv.style.opacity;
     const box = cv.parentElement;
@@ -813,6 +941,7 @@ async function boot() {
       game.perf.autoBench(/quick$/.test(pt) && pt !== '' , pt.startsWith('focus') ? 'focus' : pt.startsWith('island') ? 'island' : 'route');
     }
     window.__ready = true;
+    LL.ready();
     letIn();
     console.log('load steps (ms)', JSON.stringify(loadT));
     // (the pens' shaders for the other way of drawing, made ready in the background a little after
@@ -820,7 +949,7 @@ async function boot() {
     pipe.otherAt = performance.now() + 1500;
   };
   if (params.has('test') || params.has('autostart')) {
-    await shadersReady(renderer, allProgs);
+    await shadersReady(renderer);
     open();
     await run();
     if (!params.has('autostart')) game.showContinue();
@@ -838,7 +967,7 @@ async function boot() {
   } catch (e) {
     console.warn('admin', e);
   }
-  shadersReady(renderer, allProgs).then(run, run).catch(fatal);
+  shadersReady(renderer).then(run, run).catch(fatal);
 }
 
 // (ROADMAP 11.47) a stand-in for every pen of the city, as the blocks will wear it: the pen itself,
@@ -929,32 +1058,34 @@ async function warmCatalog(game, catalog, apart) {
 // (ROADMAP 18.9: where the card cannot say whether a shader is made without waiting for it, each is
 // waited for by itself, a breath between - the page alive, not held for all of them at once in the
 // first frame)
-async function shadersReady(renderer, progs) {
-  const n = progs.length;
+// (R39: every shader the renderer was asked for - renderer.info.programs - and not only the list precompile gave: that was the
+// last shader each pen was given, and a pen made for two kinds of thing (the sun's pen for what moves, say) had another, asked
+// for and never waited for; the first frame behind the title drew with two such, the page held until they were made)
+async function shadersReady(renderer) {
+  const all = () => renderer.info.programs || [];
   if (!renderer.extensions.has('KHR_parallel_shader_compile')) {
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < all().length; i++) {
+      const n = all().length;
       try {
-        progs[i].getUniforms();
+        all()[i].getUniforms();
       } catch (e) {
         // (one that will not make: the frame says why, as before)
       }
       setStatus(tr(`מכינים את העטים… ${i + 1}/${n}`, `Getting the pens ready… ${i + 1}/${n}`));
       progress('shaders', (i + 1) / n);
       window.__startProg = (0.7 * (i + 1)) / n;
-      await new Promise((r) => setTimeout(r, 0));
+      await pause(0);
     }
     return;
   }
-  const t0 = performance.now();
-  for (;;) {
-    let left = 0;
-    for (const p of progs) if (!p.isReady()) left++;
-    progress('shaders', (n - left) / Math.max(1, n));
-    window.__startProg = (0.7 * (n - left)) / Math.max(1, n);
-    if (!left || performance.now() - t0 > 120000) return;
-    setStatus(tr(`מכינים את העטים… ${n - left}/${n}`, `Getting the pens ready… ${n - left}/${n}`));
-    await new Promise((r) => setTimeout(r, 60));
-  }
+  const w = await pensMade(renderer, null, (made, n) => {
+    progress('shaders', made / Math.max(1, n));
+    window.__startProg = (0.7 * made) / Math.max(1, n);
+    setStatus(tr(`מכינים את העטים… ${made}/${n}`, `Getting the pens ready… ${made}/${n}`));
+  });
+  progress('shaders', 1);
+  window.__startProg = 0.7;
+  if (w > 50) LL.event('wait_shaders', Math.round(w));
 }
 
 // (ROADMAP 18.9) every picture the city and its people are drawn with sent up to the graphics card
@@ -999,7 +1130,7 @@ async function picturesUp(renderer, scene) {
     progress('pictures', (i + 1) / list.length);
     if (sent > 24e6) {
       sent = 0;
-      await new Promise((r) => setTimeout(r, 0));
+      await pause(0);
       continue;
     }
     const b = breathe('pictures');
