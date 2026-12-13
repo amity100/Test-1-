@@ -483,7 +483,13 @@ if (W) {
     'click',
     (e) => {
       const b = e.target && e.target.closest ? e.target.closest('#start-btn, #continue-btn') : null;
-      if (!b || b.disabled || S.events.pressed !== undefined) return;
+      if (!b || b.disabled || S.events.pressed !== undefined || S.events.pressedEarly !== undefined) return;
+      // (pressed before the game can run - the title stays until it can, main.js holdEarly: the load goes on, and the play is
+      // watched from when it goes in, ready below)
+      if (!S.done) {
+        event('pressedEarly');
+        return;
+      }
       event('pressed');
       phase('play');
       watchFrames();
@@ -613,7 +619,12 @@ export const LL = {
     S.done = true;
     heap('ready');
     event('ready');
-    if (S.events.pressed === undefined) phase('title');
+    // (pressed while it loaded: the game goes in now, main.js letIn)
+    if (S.events.pressedEarly !== undefined && S.events.pressed === undefined) {
+      event('pressed');
+      phase('play');
+      watchFrames();
+    } else if (S.events.pressed === undefined) phase('title');
   },
   error(err) {
     if (S.errors.length < 6) S.errors.push([r0(now()), String((err && (err.stack || err.message)) || err).slice(0, 300), S.step]);

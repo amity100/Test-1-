@@ -634,11 +634,26 @@ async function boot() {
   await frame();
   // the sun's view of the whole city, made once (the long evening shadows across every street)
   world.bakeShadows = () => pipe.bakeFarShadows(world.group, new THREE.Box3(new THREE.Vector3(-262, -1, -600), new THREE.Vector3(36, 95, 345)), low ? 2048 : 4096);
-  // (R39: every pen asked for so far made before the sun's view draws with the sun's own - pensMade, above; the bar moves with
-  // them, and after half a second of waiting the line under it counts them)
+  // (R39: the sun's own pens made before its view draws with them - pensMade, above; the bar moves with them, and after half a
+  // second of waiting the line under it counts them. Only those: every piece of the city drawn in its depth pen (pipeline.js
+  // swapDepth). The city's other pens go on being made by the card alongside the next steps, as before - waiting for them all
+  // here would have the page stand idle for what used to be made meanwhile)
   {
     const said = tr('השמש שוקעת על העיר…', 'The sun is setting over the city…');
-    const w = await pensMade(renderer, null, (made, n, ms) => {
+    const depth = new Set();
+    world.group.traverse((o) => {
+      if (!o.isMesh || !o.material) return;
+      const u = o.material.userData || {};
+      // (as swapDepth has them: left out of the sun's view, drawn in their depth pen - or, with none, in their own)
+      if (u.depth === null || o.userData.noShadow || o.userData.indoor) return;
+      depth.add(u.depth || o.material);
+    });
+    const sunPens = [];
+    for (const d of depth) {
+      const pr = renderer.properties.get(d).programs;
+      if (pr) for (const p of pr.values()) sunPens.push(p);
+    }
+    const w = await pensMade(renderer, sunPens, (made, n, ms) => {
       progress('shadow', 0.1 + (0.4 * made) / Math.max(1, n));
       if (ms > 500) setStatus(tr(`מכינים את העטים… ${made}/${n}`, `Getting the pens ready… ${made}/${n}`));
     });
