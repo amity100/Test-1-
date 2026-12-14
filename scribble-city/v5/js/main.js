@@ -522,8 +522,11 @@ async function boot() {
   // made (pensKnown, below), the pens' twins not made (solid, below), and the first draws a shader at a time before the title, the
   // loading bar moving between (stepped: run). ?d3d=1 / ?d3d=0: as if it were, or were not, Direct3D; ?nostep: the draws as before)
   pipe.d3d = params.get('d3d') === '1' || (params.get('d3d') !== '0' && /direct3d|\bd3d(9|1[01])\b/i.test(pipe.gpuName));
-  const stepped = pipe.d3d && !params.has('nostep') && !params.has('wholepreroll') && !params.has('test') && !params.has('autostart');
+  // (?stepped: under the tools too - test, autostart - for the pictures of the city drawn this way: tools/lookcam.mjs)
+  const stepped = pipe.d3d && !params.has('nostep') && !params.has('wholepreroll') && (params.has('stepped') || (!params.has('test') && !params.has('autostart')));
   if (stepped) fitShares(true);
+  // (and the device's report says which way it went: core/loadlog.js)
+  if (pipe.d3d) LL.event(stepped ? 'stepped' : 'd3d');
   if (pipe.software) {
     const note = document.getElementById('gpu-note');
     note.textContent = tr('הדפדפן מצייר את המשחק בלי כרטיס המסך, ולכן הוא איטי מאוד. כדי שירוץ חלק מדליקים בהגדרות של הדפדפן את "האצת החומרה" (בכרום: הגדרות ← מערכת), ופותחים את הדפדפן מחדש.', 'Your browser is drawing the game without the graphics card, so it is very slow. To make it run smoothly, turn on "hardware acceleration" in the browser\'s settings (in Chrome: Settings → System) and restart the browser.');
@@ -993,6 +996,7 @@ async function boot() {
             await pipe.prerollGradually(
               game.lastCenter,
               (i, k) => {
+                if (i === 1) LL.event('steps', k);
                 progress('draws', (0.75 * i) / Math.max(1, k));
                 setStatus(tr(`מכינים את הציור… ${i}/${k}`, `Getting the drawing ready… ${i}/${k}`));
                 return gpuSettle();
