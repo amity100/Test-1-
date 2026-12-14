@@ -8,14 +8,15 @@ import { PersonRenderer } from '../render/people.js';
  * lines in the air (what people draw, sparks, trails).
  */
 export class FigureRenderer {
-  constructor(scene) {
+  // (R41: paced - the people made a part at a time: render/people.js; game.js init goes through bodies.steps)
+  constructor(scene, paced = false) {
     this.scene = scene;
     this.mat = makeLineMaterial({ nudge: 0.0012, minWidth: 1.0 });
     this.batch = new LineBatch(9000, this.mat, { dynamic: true });
     this.batch.mesh.renderOrder = 15;
     this.batch.mesh.userData.dynamic = true;
     scene.add(this.batch.mesh);
-    this.bodies = new PersonRenderer(scene);
+    this.bodies = new PersonRenderer(scene, paced);
     this.camPos = new THREE.Vector3();
     // (the hero's own lights know where you look at him from, and his lines go with the figures':
     // render/people.js drawHero)
