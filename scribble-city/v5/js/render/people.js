@@ -1040,8 +1040,19 @@ function faceOf(fig, F, t, cam) {
 }
 
 export class PersonRenderer {
-  constructor(scene) {
+  // (R41: paced - made a part at a time, game/game.js init asking for each with a breath of the loading page between. All at once it
+  // held the owner's computer 5 s, the loading bar standing still at three quarters. Not paced: all at once, as it was)
+  constructor(scene, paced = false) {
     this.scene = scene;
+    this.steps = this.build(scene, paced);
+    if (!paced) {
+      for (const _ of this.steps);
+      this.steps = null;
+    }
+  }
+
+  // (what the constructor made; each yield: how far it has got, 0..1)
+  *build(scene, paced) {
     // (line 0.97 marks a person for the ink: their outlines, but no seams at the joints)
     const S = (o) => makeSurface({ line: 0.97, ...o });
     // the pens of the people (the first boulevard's): skin, cloth with folds, plain cloth, shoes
@@ -1061,7 +1072,11 @@ export class PersonRenderer {
     // (v5, ROADMAP 13.1) the hero's own pens: his face, hair, jacket, trousers and boots each a drawing
     // of their own (render/heroart.js), turned over a dozen times a second (drawHero)
     const touch = typeof navigator !== 'undefined' && (navigator.maxTouchPoints || 0) > 0 && typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-    const art = (this.heroArt = new HeroArt(touch));
+    const art = (this.heroArt = new HeroArt(touch, null, paced));
+    if (paced) {
+      let i = 0;
+      for (const _ of art.firstPaced()) yield (0.3 * ++i) / 5;
+    }
     const HP = (o) => {
       const m = S(o);
       m.userData.heroPen = true;
@@ -1205,6 +1220,7 @@ export class PersonRenderer {
     const nK = touch ? FOLK_PHONE : FOLK.length;
     FOLK_ON.n = nK;
     const A = (this.atlas = new FolkAtlas(touch, nK));
+    yield 0.35;
     const FP = (o, name) => {
       const m = S({ ...o, map: A.tex[name] });
       m.userData.folk = true;
@@ -1230,7 +1246,11 @@ export class PersonRenderer {
         this.p[name].atlas = true;
       }
     }
-    this.folk = Array.from({ length: nK }, (_, k) => this.folkKind(FOLK[k], k, touch, P));
+    this.folk = [];
+    for (let k = 0; k < nK; k++) {
+      this.folk.push(this.folkKind(FOLK[k], k, touch, P));
+      yield 0.35 + (0.5 * (k + 1)) / nK;
+    }
     for (const [k, sh] of Object.entries(this.p)) sh.lod = SHARED.has(k) ? 'shared' : k.startsWith('low') ? 'low' : 'full';
     // (farther than this a person is drawn in the simple shapes in the picture too: game.js sets
     // it for a phone and a computer)
@@ -1248,6 +1268,7 @@ export class PersonRenderer {
     this.heroLines = new HeroLines(touch);
     // (their drawings turned over once a frame, however many of one of them there are: end counts)
     this.frameNo = 0;
+    yield 0.9;
     this.buildShapes(scene);
     // eraser holes and fading per person
     this.owners = new Array(MAX_OWNERS).fill(false);
@@ -1454,9 +1475,14 @@ export class PersonRenderer {
     }
     // (ROADMAP 13.11) the faces drawn near: their insides too, dark - all that is seen of them is the
     // throat, through the open mouth, whatever a head's own shape does to it (render/glsl.js FOLK_HEAD)
+    // (R41: without its userData while it is copied - three.js copies that by writing it out as text and reading it back, and in it
+    // is the sun's pen, its pictures written out as PNGs: half a second of the loading here, thrown away by the line after)
+    const fud = folkMat.userData;
+    folkMat.userData = {};
     const headMat = folkMat.clone();
+    folkMat.userData = fud;
     headMat.uniforms = folkMat.uniforms;
-    headMat.userData = folkMat.userData;
+    headMat.userData = fud;
     headMat.defines = { ...folkMat.defines, FOLK_HEAD: '' };
     headMat.side = THREE.DoubleSide;
     for (const { side, size, index, layout, list } of groups.values()) {

@@ -94,36 +94,44 @@ function setStatus(t) {
 // one machine's counts are another's: the city is the processor's work, the upload and the shaders the card's. So the shares are
 // this device's own - how long each step took the last time it loaded the game to its end (kept in the browser's storage, keepShares
 // below); the first time, a guess: the processor's steps as counted, and room for the card's)
-const SHARE = { fonts: 0.02, city: 0.34, mainland: 0.01, upload: 0.06, shadow: 0.12, people: 0.08, nav: 0.01, pens: 0.02, init: 0.13, pictures: 0.07, shaders: 0.14 };
-const ORDER = Object.keys(SHARE);
+// (R41: and on Direct3D the city's first draws, a shader at a time, before the title: draws - run, below)
+const GUESS = { fonts: 0.02, city: 0.34, mainland: 0.01, upload: 0.06, shadow: 0.12, people: 0.08, nav: 0.01, pens: 0.02, init: 0.13, pictures: 0.07, shaders: 0.14, draws: 0.3 };
+const ORDER = Object.keys(GUESS);
+const SHARE = {};
 const SHARE_KEY = 'sc5-loadshare';
+let lastMs = null;
 try {
   const last = JSON.parse(localStorage.getItem(SHARE_KEY) || 'null');
-  if (last && last.v === 1 && last.ms) {
+  if (last && last.v === 1 && last.ms) lastMs = last.ms;
+} catch (e) {
+  // (no storage, or not ours: the guess)
+}
+// (stepped: the shaders and the first draws before the title, the bar showing them - Direct3D's, boot)
+function fitShares(stepped) {
+  Object.assign(SHARE, GUESS);
+  if (lastMs) {
     let sum = 0;
     let ok = true;
     for (const k of ORDER) {
-      const v = last.ms[k];
+      const v = lastMs[k];
       if (typeof v !== 'number' || !(v >= 0) || !isFinite(v)) ok = false;
       else sum += v;
     }
     // (no step less than a hundredth of the bar: it is seen to pass)
     if (ok && sum > 2000) {
       let all = 0;
-      for (const k of ORDER) all += SHARE[k] = Math.max(0.01, last.ms[k] / sum);
+      for (const k of ORDER) all += SHARE[k] = Math.max(0.01, lastMs[k] / sum);
       for (const k of ORDER) SHARE[k] /= all;
     }
   }
-} catch (e) {
-  // (no storage, or not ours: the guess)
-}
-// (the shaders are made behind the title, the bar already gone: not a part of it - but where the game starts by itself, the tools')
-if (!(params.has('test') || params.has('autostart'))) {
-  SHARE.shaders = 0;
+  // (the shaders are made behind the title, the bar already gone: not a part of it - but where the game starts by itself, the tools')
+  if (!(params.has('test') || params.has('autostart') || stepped)) SHARE.shaders = 0;
+  if (!stepped) SHARE.draws = 0;
   let all = 0;
   for (const k of ORDER) all += SHARE[k];
   for (const k of ORDER) SHARE[k] /= all;
 }
+fitShares(false);
 let progStep = 'fonts';
 let progIn = 0;
 // (how long each step took, this load: the next load's shares)
@@ -377,6 +385,43 @@ async function gpuBreath(gap = 10) {
   await pause(gap);
 }
 
+// (R41) a breath that waits for the graphics card to finish everything it was given, however long that is, and then for the page to be
+// drawn once: on Direct3D a shader is made again, in the card's own thread, the first time it draws into several pictures at once -
+// a second on the owner's computer, the whole computer's picture waiting - and a next one handed over meanwhile holds it on, the
+// loading page never drawn between (run, below)
+async function gpuSettle(max = 15000) {
+  const gl = gpuGL;
+  if (gl && gl.fenceSync) {
+    try {
+      if (gpuPrev) {
+        gl.deleteSync(gpuPrev);
+        gpuPrev = null;
+      }
+      const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const t0 = performance.now();
+      while (gl.clientWaitSync(s, 0, 0) === gl.TIMEOUT_EXPIRED && performance.now() - t0 < max) await new Promise((r) => setTimeout(r, 4));
+      const w = performance.now() - t0;
+      gpuW.ms += w;
+      gpuW.max = Math.max(gpuW.max, w);
+      gl.deleteSync(s);
+    } catch (e) {
+      // (the timer alone)
+    }
+  }
+  if (document.hidden) return pause(0);
+  await new Promise((r) => {
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      r();
+    };
+    requestAnimationFrame(go);
+    setTimeout(go, 120);
+  });
+}
+
 async function boot() {
   const touch = isTouchDevice();
   if (touch) document.body.classList.add('touch');
@@ -470,6 +515,15 @@ async function boot() {
   const dbg = gl0.getExtension('WEBGL_debug_renderer_info');
   pipe.gpuName = String((dbg && gl0.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) || gl0.getParameter(gl0.RENDERER) || '');
   pipe.software = /swiftshader|llvmpipe|softpipe|basic render|software rasterizer/i.test(pipe.gpuName);
+  // (R41, the owner: "it still sticks in the middle of the loading". Their computer's own count (core/loadlog.js): Direct3D - Windows'
+  // browsers draw WebGL through it - makes a shader once more, in the card's own thread with the whole computer's picture waiting,
+  // the first time it draws into several pictures at once: the city's 40 pens a second each, in the first draws behind the title, 30
+  // and 12 s of a picture standing still; and 32 more for the other way of drawing, 18 s more. On Direct3D now: the other way not
+  // made (pensKnown, below), the pens' twins not made (solid, below), and the first draws a shader at a time before the title, the
+  // loading bar moving between (stepped: run). ?d3d=1 / ?d3d=0: as if it were, or were not, Direct3D; ?nostep: the draws as before)
+  pipe.d3d = params.get('d3d') === '1' || (params.get('d3d') !== '0' && /direct3d|\bd3d(9|1[01])\b/i.test(pipe.gpuName));
+  const stepped = pipe.d3d && !params.has('nostep') && !params.has('wholepreroll') && !params.has('test') && !params.has('autostart');
+  if (stepped) fitShares(true);
   if (pipe.software) {
     const note = document.getElementById('gpu-note');
     note.textContent = tr('הדפדפן מצייר את המשחק בלי כרטיס המסך, ולכן הוא איטי מאוד. כדי שירוץ חלק מדליקים בהגדרות של הדפדפן את "האצת החומרה" (בכרום: הגדרות ← מערכת), ופותחים את הדפדפן מחדש.', 'Your browser is drawing the game without the graphics card, so it is very slow. To make it run smoothly, turn on "hardware acceleration" in the browser\'s settings (in Chrome: Settings → System) and restart the browser.');
@@ -535,6 +589,8 @@ async function boot() {
     // (the two ways tried here before: the one kept, from the start - render/depthtrial.js)
     const was = memoOf('pens');
     if (pipe.pensMode === 'auto' && was !== null) pipe.pensKnown = true;
+    // (R41: Direct3D - the way it begins in is the way it stays: the other way's 32 pens are not made behind the title, nor tried in play)
+    if (pipe.d3d && pipe.pensMode === 'auto') pipe.pensKnown = true;
     // (ROADMAP 19.7, GFX.pens2: a phone begins in two passes - the owner's phone: the drawing 58 ms in two, 76 in one - and the trial
     // in play still decides on its own device)
     pipe.setPens(pipe.pensMode === 'two' || (pipe.pensMode === 'auto' && (was !== null ? was : !low || GFX.pens2)));
@@ -737,7 +793,10 @@ async function boot() {
   // (v5) and the still city's pens without their scissors wherever nothing of them is rubbed out
   // or crumbling: the graphics card leaves out what is hidden before the pens are worked out
   // (render/solid.js; ?nosolid: as it was)
-  if (!params.has('nosolid')) pipe.setSolid(world.group, () => world.objects.spots, () => world.objects.fading.length > 0);
+  // (R41: not on Direct3D - there each twin is one more shader made again at its first draw, 14 of them, a second each on the owner's
+  // computer; what they are for, the card leaving out what is hidden before the pens are worked out, matters most to a phone's card.
+  // ?solid: made there too)
+  if (!params.has('nosolid') && (!pipe.d3d || params.has('solid'))) pipe.setSolid(world.group, () => world.objects.spots, () => world.objects.fading.length > 0);
   mark('solid');
   setStatus(tr('מסמנים דרכים…', 'Marking the roads…'));
   progress('nav', 0);
@@ -784,8 +843,9 @@ async function boot() {
   }
   progress('init', 0);
   await frame();
-  game.breathe = (label) => {
-    progress('init', Math.min(0.95, (game.__inits = (game.__inits || 0) + 1) / 9));
+  // (R41: the people first, made a part at a time - f, how far they are - in the first two thirds of the step; the rest as before)
+  game.breathe = (label, f) => {
+    progress('init', f !== undefined ? 0.65 * f : Math.min(0.95, 0.65 + (0.3 * (game.__inits = (game.__inits || 0) + 1)) / 9));
     return breathe(label);
   };
   await game.init();
@@ -880,7 +940,7 @@ async function boot() {
   };
   const open = () => {
     setStatus('');
-    progress('shaders', 1);
+    progress(stepped ? 'draws' : 'shaders', 1);
     if (window.__langHome) window.__langHome();
     if (window.__loadDone) window.__loadDone();
     startBtn.disabled = false;
@@ -895,8 +955,8 @@ async function boot() {
   const whole = params.has('wholepreroll');
   const run = async () => {
     mark('shaders ready');
-    // (R39: the bar's steps are done - how long each took kept for this device's next load)
-    keepShares();
+    // (R39: the bar's steps are done - how long each took kept for this device's next load. Stepped: once the draws are, below)
+    if (!stepped) keepShares();
     LL.phase('first draws');
     const cv = renderer.domElement;
     const vis = cv.style.opacity;
@@ -908,6 +968,46 @@ async function boot() {
       cv.style.opacity = '0';
       if (box) box.style.background = '#000';
     }
+    // (R41, Direct3D: the first draws a shader at a time, the loading page drawn between - see boot, pipe.d3d. The frame first with
+    // nothing in it (its own pictures made, its own shaders), then each piece of the city that brings a shader not yet drawn with, alone
+    // - the pen catalog's specks first, a shader each - then the rest as everywhere)
+    if (stepped) {
+      progress('draws', 0);
+      setStatus(tr('מכינים את הציור…', 'Getting the drawing ready…'));
+      try {
+        game.update(1 / 60);
+        // (the scene itself hidden, not its pieces: the frame shows what is near the camera again - world.cull - and the first try,
+        // its pieces hidden, drew 12 of the city's shaders in this frame)
+        pipe.holdStatic = true;
+        scene.visible = false;
+        try {
+          game.renderFrame();
+        } finally {
+          scene.visible = true;
+          pipe.holdStatic = false;
+        }
+        await gpuSettle();
+        const back = catalog ? showCatalog(game, catalog) : null;
+        try {
+          if (game.lastCenter)
+            await pipe.prerollGradually(
+              game.lastCenter,
+              (i, k) => {
+                progress('draws', (0.75 * i) / Math.max(1, k));
+                setStatus(tr(`מכינים את הציור… ${i}/${k}`, `Getting the drawing ready… ${i}/${k}`));
+                return gpuSettle();
+              },
+              900000,
+              true,
+            );
+        } finally {
+          if (back) back();
+        }
+      } catch (e) {
+        console.warn('stepped draws', e);
+      }
+      progress('draws', 0.78);
+    }
     if (!whole) {
       try {
         game.update(1 / 60);
@@ -918,7 +1018,7 @@ async function boot() {
       await gpuBreath();
     }
     window.__startProg = 0.72;
-    if (catalog) await warmCatalog(game, catalog, !whole);
+    if (catalog && !stepped) await warmCatalog(game, catalog, !whole);
     window.__startProg = 0.75;
     // (and shown with the frame's numbers, F3: game/perf.js - the whole of it from the page's start)
     game.loadSteps = loadT;
@@ -935,6 +1035,7 @@ async function boot() {
           if (game.lastCenter)
             game.prerollParts = await pipe.prerollGradually(game.lastCenter, (i, k) => {
               window.__startProg = 0.75 + (0.25 * i) / Math.max(1, k);
+              if (stepped) progress('draws', 0.8 + (0.2 * i) / Math.max(1, k));
               return gpuBreath();
             });
         }
@@ -943,6 +1044,7 @@ async function boot() {
       }
       mark('first draws');
     }
+    if (stepped) keepShares();
     cv.style.opacity = vis;
     if (box) box.style.background = boxBg;
     game.loadTotal = Math.round(performance.now());
@@ -968,6 +1070,24 @@ async function boot() {
     open();
     await run();
     if (!params.has('autostart')) game.showContinue();
+    return;
+  }
+  // (R41, Direct3D: the title once the game can run - the loading page, its bar moving, until then; see stepped)
+  if (stepped) {
+    // (as below: the draws whether or not the wait for the shaders went well)
+    try {
+      await shadersReady(renderer);
+    } catch (e) {
+      console.warn('shaders ready', e);
+    }
+    await run();
+    open();
+    game.showContinue();
+    try {
+      setupAdmin(game);
+    } catch (e) {
+      console.warn('admin', e);
+    }
     return;
   }
   // (ROADMAP 18.9, round 9: the loading shorter - the title page as soon as the city and the game are
@@ -1034,23 +1154,7 @@ function penCatalog(world, pipe) {
 // front of the camera, behind the loading page: some graphics cards finish a shader only when it is
 // first drawn with, and for each kind of picture it is drawn into
 async function warmCatalog(game, catalog, apart) {
-  const cam = game.camera;
-  cam.updateMatrixWorld();
-  const fwd = cam.getWorldDirection(new THREE.Vector3());
-  const right = new THREE.Vector3().crossVectors(fwd, cam.up).normalize();
-  const up = new THREE.Vector3().crossVectors(right, fwd).normalize();
-  catalog.children.forEach((m, i) => {
-    m.position.copy(cam.position).addScaledVector(fwd, 2.5).addScaledVector(right, ((i % 24) - 12) * 0.03).addScaledVector(up, (Math.floor(i / 24) - 4) * 0.03);
-  });
-  game.scene.add(catalog);
-  // (and what is drawn over the ink only now and then - the rain, its splashes: shown for these two
-  // frames, a drop or two of each)
-  const after = [];
-  for (const m of game.pipe.afterInk.children) {
-    after.push([m, m.visible, m.geometry && m.geometry.instanceCount]);
-    m.visible = true;
-    if (m.geometry && m.geometry.instanceCount === 0) m.geometry.instanceCount = 1;
-  }
+  const back = showCatalog(game, catalog);
   // (R35: the two a breath apart - together they were 3 million triangles at once)
   try {
     game.renderFrame();
@@ -1060,11 +1164,33 @@ async function warmCatalog(game, catalog, apart) {
   } catch (e) {
     console.warn('pen catalog warm failed', e);
   }
-  for (const [m, v, n] of after) {
-    m.visible = v;
-    if (n !== undefined && m.geometry) m.geometry.instanceCount = n;
+  back();
+}
+// (the catalog in the scene, in front of the camera; and what is drawn over the ink only now and then - the rain, its splashes - shown,
+// a drop or two of each. Gives back what puts it all back. R41: the stepped first draws' too, main.js run)
+function showCatalog(game, catalog) {
+  const cam = game.camera;
+  cam.updateMatrixWorld();
+  const fwd = cam.getWorldDirection(new THREE.Vector3());
+  const right = new THREE.Vector3().crossVectors(fwd, cam.up).normalize();
+  const up = new THREE.Vector3().crossVectors(right, fwd).normalize();
+  catalog.children.forEach((m, i) => {
+    m.position.copy(cam.position).addScaledVector(fwd, 2.5).addScaledVector(right, ((i % 24) - 12) * 0.03).addScaledVector(up, (Math.floor(i / 24) - 4) * 0.03);
+  });
+  game.scene.add(catalog);
+  const after = [];
+  for (const m of game.pipe.afterInk.children) {
+    after.push([m, m.visible, m.geometry && m.geometry.instanceCount]);
+    m.visible = true;
+    if (m.geometry && m.geometry.instanceCount === 0) m.geometry.instanceCount = 1;
   }
-  game.scene.remove(catalog);
+  return () => {
+    for (const [m, v, n] of after) {
+      m.visible = v;
+      if (n !== undefined && m.geometry) m.geometry.instanceCount = n;
+    }
+    game.scene.remove(catalog);
+  };
 }
 
 // (11.5) the shaders asked for (render/pipeline.js precompile) all made, where the graphics card

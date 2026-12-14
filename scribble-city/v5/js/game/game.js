@@ -168,12 +168,22 @@ export class Game {
   async init() {
     // (v5, ROADMAP 18.9: the loading page given a breath now and then as all this is made - main.js
     // breathe; null where it is not yet time)
-    const breath = (label) => (this.breathe ? this.breathe(label) : null);
+    const breath = (label, f) => (this.breathe ? this.breathe(label, f) : null);
     const { scene, camera, world } = this;
     this.input = new Input(this.renderer.domElement, this.touch);
     this.audio = new Audio();
     this.camRig = new CameraRig(camera, world.collision);
-    this.figures = new FigureRenderer(scene);
+    // (R41: the people - their pens, the hero's pictures, the city's 72 kinds of person - made a part at a time where the loading page
+    // breathes: all at once it held the owner's computer 5 s, the bar standing still; f, how far they are)
+    this.figures = new FigureRenderer(scene, !!this.breathe);
+    const steps = this.figures.bodies.steps;
+    if (steps) {
+      for (const f of steps) {
+        const b = breath('folk', f);
+        if (b) await b;
+      }
+      this.figures.bodies.steps = null;
+    }
     await breath('init');
     // (v5: from how far a person is drawn in the simple shapes, render/people.js: on a phone's
     // small screen a person 40 m away is some 20 pixels tall)

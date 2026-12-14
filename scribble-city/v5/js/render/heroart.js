@@ -265,7 +265,8 @@ export const EXPRS = {
 export class HeroArt {
   // folk: one of the city's people drawn as he is (render/folkspec.js FOLK's number): smaller pictures,
   // fewer of each, all of them drawn by the helper (a plain colour until theirs come)
-  constructor(touch = false, folk = null) {
+  // (R41: paced - the hero's first pictures made by firstPaced, one at a time, the loading page breathing between)
+  constructor(touch = false, folk = null, paced = false) {
     this.folk = folk;
     this.painters = folk === null ? PAINTERS : FOLK_PAINTERS;
     const q = folk === null ? (touch ? 0.5 : 1) : touch ? 0.36 : 0.5;
@@ -281,8 +282,10 @@ export class HeroArt {
       boots: { w: 512 * q, h: 256 * q, n: n[4], list: [] },
     };
     const first = folk === null ? 1 : 0;
-    if (folk === null) for (const [name, S] of Object.entries(this.sets)) S.list.push(this.make(name, S, 0));
-    else {
+    this.paced = paced && folk === null;
+    if (folk === null) {
+      if (!this.paced) for (const [name, S] of Object.entries(this.sets)) S.list.push(this.make(name, S, 0));
+    } else {
       const P = FOLK[folk];
       const plain = { face: SKIN_OF[P.skin] || '#c49070', hair: P.hair.base, jacket: P.top.base, pants: P.bottom.base, boots: P.shoes.base };
       for (const [name, S] of Object.entries(this.sets)) {
@@ -307,7 +310,17 @@ export class HeroArt {
     this.nextBlink = 3;
     this.blinking = 0;
     this.asked = false;
-    if (folk === null) this.want();
+    if (folk === null && !this.paced) this.want();
+  }
+
+  // (R41) the hero's first pictures, one at a time (each a canvas painted stroke by stroke), then the rest asked of the helper as before
+  *firstPaced() {
+    for (const [name, S] of Object.entries(this.sets)) {
+      if (!S.list.length) S.list.push(this.make(name, S, 0));
+      yield name;
+    }
+    this.paced = false;
+    this.want();
   }
 
   // (their drawings asked for the first time they are drawn: render/people.js drawFolk) - the first

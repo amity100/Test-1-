@@ -1550,7 +1550,11 @@ export class Pipeline {
   // same first draws a part of the city at a time - about a frame's worth (budget triangles), a breath between - and not the still
   // city's sun maps meanwhile (holdStatic: drawn from what is shown, a part would leave holes in them; the game's frames draw them, in
   // slices, as always). main.js; ?wholepreroll: as it was)
-  async prerollGradually(center, breath, budget = 900000) {
+  // (R41, apart - Direct3D's stepped first draws, main.js run: only the pieces that bring a shader not yet drawn with, each alone, the
+  // one that brings fewest first - the pen catalog's specks, a shader each. There a shader is made once more at its first draw into
+  // several pictures at once, in the card's own thread and with the whole computer's picture waiting: one at a time, the loading page
+  // is drawn between. What a piece is drawn with: its pens' shaders as precompile left them (currentProgram))
+  async prerollGradually(center, breath, budget = 900000, apart = false) {
     const keep = [];
     const occ = this.occlusionOn;
     const chunk = /^-?\d+_-?\d+(#\d+)?$/;
@@ -1568,24 +1572,48 @@ export class Pipeline {
       const n = Math.min(g.drawRange.count, g.index ? g.index.count : g.attributes.position.count);
       return (n / 3) * (o.isInstancedMesh ? o.count : 1);
     };
+    const R = this.r;
     const walk = (o, unit) => {
       if (!o.visible) return;
       if (o.isMesh) {
         if (!unit) {
-          unit = { o, t: 0 };
+          unit = { o, t: 0, p: apart ? new Set() : null };
           units.push(unit);
         }
         unit.t += tris(o) || 1;
+        if (apart) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m) unit.p.add(R.properties.get(m).currentProgram || m);
       }
       for (const c of o.children) walk(c, unit);
     };
     walk(this.scene, null);
     const groups = [];
-    let cur = null;
-    for (const u of units) {
-      if (!cur || (cur.t + u.t > budget && cur.u.length) || cur.u.length >= 300) groups.push((cur = { u: [], t: 0 }));
-      cur.u.push(u);
-      cur.t += u.t;
+    if (apart) {
+      const seen = new Set();
+      let left = units;
+      for (;;) {
+        let best = null;
+        let bn = Infinity;
+        for (const u of left) {
+          let n = 0;
+          for (const p of u.p) if (!seen.has(p)) n++;
+          if (n && n < bn) {
+            best = u;
+            bn = n;
+            if (n === 1) break;
+          }
+        }
+        if (!best) break;
+        groups.push({ u: [best], t: best.t });
+        for (const p of best.p) seen.add(p);
+        left = left.filter((u) => u !== best);
+      }
+    } else {
+      let cur = null;
+      for (const u of units) {
+        if (!cur || (cur.t + u.t > budget && cur.u.length) || cur.u.length >= 300) groups.push((cur = { u: [], t: 0 }));
+        cur.u.push(u);
+        cur.t += u.t;
+      }
     }
     this.occlusionOn = false;
     this.holdStatic = true;
