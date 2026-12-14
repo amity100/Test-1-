@@ -187,6 +187,19 @@ function progress(step, within = 0) {
 // the parts of a long step (world/city.js, render/folkshapes.js): null when it is not yet time
 let breathAt = performance.now();
 let breathN = 0;
+// (R41) when the page was last drawn. A page that is not shown and yet not "hidden" - its panel closed in the app, another of the
+// app's views in front - gets no frames, and its timers are held to about one a second (the owner's third load: no frame for 97 s
+// from the 13th second, every timer late by 750 ms, document.hidden false all along). Three seconds with no frame: treated as hidden
+// - the waits by a message (breathe, pause, gpuSettle). A second with none is a shader being made on Direct3D, the page seen
+let frameAt = performance.now();
+if (typeof requestAnimationFrame === 'function') {
+  const drawn = () => {
+    frameAt = performance.now();
+    requestAnimationFrame(drawn);
+  };
+  requestAnimationFrame(drawn);
+}
+const unseen = () => document.hidden || performance.now() - frameAt > 3000;
 function breathe(label) {
   breathN++;
   const now = performance.now();
@@ -201,8 +214,8 @@ function breathe(label) {
       breathAt = performance.now();
       r();
     };
-    // (R39: and by a message alone while the page is not in front - pause, below)
-    if (!breathPort || (breathN % 8 === 0 && !document.hidden)) setTimeout(done, 0);
+    // (R39: and by a message alone while the page is not in front - pause, below. R41: nor shown - unseen, above)
+    if (!breathPort || (breathN % 8 === 0 && !unseen())) setTimeout(done, 0);
     else {
       breathQ.push(done);
       breathPort.postMessage(0);
@@ -341,7 +354,7 @@ async function loadFonts() {
 // timer as before
 function pause(ms = 0) {
   return new Promise((r) => {
-    if (breathPort && document.hidden) {
+    if (breathPort && unseen()) {
       breathQ.push(r);
       breathPort.postMessage(0);
     } else setTimeout(r, ms);
@@ -371,7 +384,7 @@ async function gpuBreath(gap = 10) {
             gpuW.capped++;
             break;
           }
-          await new Promise((r) => setTimeout(r, 2));
+          await pause(2);
         }
         const w = performance.now() - t0;
         gpuW.ms += w;
@@ -400,7 +413,7 @@ async function gpuSettle(max = 15000) {
       const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
       const t0 = performance.now();
-      while (gl.clientWaitSync(s, 0, 0) === gl.TIMEOUT_EXPIRED && performance.now() - t0 < max) await new Promise((r) => setTimeout(r, 4));
+      while (gl.clientWaitSync(s, 0, 0) === gl.TIMEOUT_EXPIRED && performance.now() - t0 < max) await pause(4);
       const w = performance.now() - t0;
       gpuW.ms += w;
       gpuW.max = Math.max(gpuW.max, w);
@@ -409,7 +422,8 @@ async function gpuSettle(max = 15000) {
       // (the timer alone)
     }
   }
-  if (document.hidden) return pause(0);
+  // (not shown: no frame to wait for, and the timer below held to a second - each of the thirty steps two seconds instead of one)
+  if (unseen()) return pause(0);
   await new Promise((r) => {
     let done = false;
     const go = () => {
