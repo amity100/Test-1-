@@ -4,6 +4,9 @@
 // the sidewalks - the water lying in patches and the city upside down in it (render/mirror.js).
 import * as THREE from 'three';
 import { LOOK, SUN_DIR } from './look.js';
+import { STREET_X0, STREET_X1, WALK_X0 } from '../world/layout.js';
+
+const F1 = (v) => v.toFixed(2);
 
 export const U = {
   uTime: { value: 0 },
@@ -168,11 +171,19 @@ const FRAG_ROOM = /* glsl */ `
   float t = min(tb, min(tx, ty));
   vec2 hit = clamp(pm + dir * t, vec2(0.0), sz);
   float depth = clamp(rn * t / D, 0.0, 1.0);
-  vec3 room = textureGrad(emissiveMap, c0 + hit / vec2(lu, lv), s0, s1).rgb;
+  vec3 room;
   float shade = 1.0;
   if (t < tb - 1e-3) {
-    // (which: a side wall, or the floor - v runs down the glass - or the ceiling)
-    shade = tx < ty ? 0.62 + 0.3 * depth : (dir.y > 0.0 ? 0.5 + 0.3 * depth : 0.72 + 0.2 * depth);
+    // (which: a side wall, or the floor - v runs down the glass - or the ceiling. Their colour the room's own, softened: the back
+    // wall's picture dragged along them would streak)
+    // (a room's walls in its own colour - the back wall's, taken at its middle, soft; a cafe's dark wood, lit warm from the lamps
+    // under its ceiling and dim toward the floor)
+    float fy = clamp(hit.y / sz.y, 0.0, 1.0);
+    vec3 shopWall = mix(vec3(0.24, 0.13, 0.07), vec3(0.045, 0.028, 0.02), smoothstep(0.0, 0.85, fy));
+    room = row >= 4.0 ? shopWall : textureLod(emissiveMap, mix(c0, c1, vec2(0.5, 0.4)), 5.0).rgb * vec3(0.9, 0.72, 0.56);
+    shade = tx < ty ? 0.55 + 0.45 * depth : (dir.y > 0.0 ? 0.3 + 0.3 * depth : 0.45 + 0.3 * depth);
+  } else {
+    room = textureGrad(emissiveMap, c0 + hit / vec2(lu, lv), s0, s1).rgb;
   }
   totalEmissiveRadiance *= room * shade;
   // (dusk: about half the rooms lit, warm, the rest dim with the evening; the shops below - the atlas's big cells - always lit.
@@ -193,7 +204,7 @@ const FRAG_WET_ROUGH = /* glsl */ `
   vec3 wetM = texture2D(uPuddles, vWPos.xz / 64.0).rgb;
   #ifdef ROAD_LINES
     // (the gutters along the curbs hold the water longest)
-    float gut = max(1.0 - smoothstep(0.15, 0.9, vWPos.x + 3.0), 1.0 - smoothstep(0.15, 0.9, 13.0 - vWPos.x));
+    float gut = max(1.0 - smoothstep(0.15, 0.9, vWPos.x - (${F1(STREET_X0)})), 1.0 - smoothstep(0.15, 0.9, ${F1(STREET_X1)} - vWPos.x));
     wetM.r = max(wetM.r, gut * 0.95);
     wetM.g = max(max(wetM.g, gut), 0.85);
   #endif
@@ -241,9 +252,9 @@ const FRAG_FINAL = /* glsl */ `
   // the warm light of the shops and their terraces spilling onto what is in front of them, on the hotels' side - cheaper than
   // lights, and as a painter has it: the sidewalk gold before every cafe, the awnings lit from under, the wall over them
   {
-    float sx = vWPos.x + 15.0;
+    float sx = vWPos.x - (${F1(WALK_X0)});
     float low = 1.0 - smoothstep(3.6, 7.5, vWPos.y);
-    float spill = exp(-max(sx, 0.0) / 3.4) * low * step(-0.5, sx) * step(vWPos.x, -2.6);
+    float spill = exp(-max(sx, 0.0) / 3.0) * low * step(-0.5, sx) * step(vWPos.x, ${F1(STREET_X0 + 0.4)});
     float sface = 0.25 + 0.75 * clamp(Nn.x, 0.0, 1.0) + 0.5 * clamp(Nn.y, 0.0, 1.0) + 0.6 * clamp(-Nn.y, 0.0, 1.0) * step(2.4, vWPos.y);
     float upl = clamp(Nn.x, 0.0, 1.0) * step(sx, 0.8) * step(-0.5, sx) * smoothstep(3.4, 4.2, vWPos.y) * exp(-max(vWPos.y - 4.0, 0.0) / 2.6);
     outgoingLight += diffuseColor.rgb * vec3(1.0, 0.6, 0.3) * uSpillK * (spill * sface * 1.1 + upl * 0.7);
@@ -254,7 +265,7 @@ const FRAG_FINAL = /* glsl */ `
   float ndv = clamp(Vv.y, 0.0, 1.0);
   // (more than the physics gives: the painter's wet street, bright with what it reflects even close by)
   float F = mix(0.03 + 0.97 * pow(1.0 - ndv, 5.0), 0.1 + 0.9 * pow(1.0 - ndv, 3.0), 0.75);
-  outgoingLight *= 1.0 - max(wWater * 0.45, wDamp * 0.3);
+  outgoingLight *= 1.0 - max(wWater * 0.32, wDamp * 0.2);
   if (uMirrorOn > 0.5) {
     vec4 mc = uMirrorMat * vec4(vWPos.x, 0.0, vWPos.z, 1.0);
     vec2 muv = mc.xy / mc.w;
@@ -277,7 +288,7 @@ const FRAG_FINAL = /* glsl */ `
     refl += textureLod(uMirror, muv + vec2(0.0, st * 2.2), lod + 0.5).rgb * 0.15;
     refl += textureLod(uMirror, muv - vec2(0.0, st * 2.2), lod + 0.5).rgb * 0.15;
     #ifdef ROAD_LINES
-      float amt = min(F * 1.25, 0.95) * mix(wDamp, 1.0, wWater);
+      float amt = min(F * 1.25 + 0.06, 0.9) * mix(wDamp * 0.7, 1.0, wWater);
     #else
       float amt = F * mix(wDamp * 0.85, 1.0, wWater);
     #endif

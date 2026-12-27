@@ -47,7 +47,8 @@ renderer.info.autoReset = false;
 $('view').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(52, 1, 0.15, 5000);
+// (a little wide, as the owner's picture is: the houses' upper floors and the painted eye in it with him)
+const camera = new THREE.PerspectiveCamera(56, 1, 0.15, 5000);
 camera.layers.enable(0);
 
 const mirror = new Mirror(renderer, Q.mirror);
@@ -56,9 +57,9 @@ let post = null;
 // ---- loading
 const texNames = {
   asphalt: 'tex/asphalt.jpg', asphaltN: 'tex/asphalt_n.jpg', walk: 'tex/walk.jpg', walkN: 'tex/walk_n.jpg',
-  prom: 'tex/prom.jpg', promN: 'tex/prom_n.jpg', grass: 'tex/grass.jpg', sand: 'tex/sand.jpg', sandN: 'tex/sand_n.jpg',
+  prom: 'tex/prom.jpg', promN: 'tex/prom_n.jpg', sand: 'tex/sand.jpg', sandN: 'tex/sand_n.jpg',
   waterN: 'tex/water_n.jpg', puddles: 'tex/puddles.png', brush: 'tex/brush.png', windows: 'tex/windows.jpg', sky: Q.sky, skyEnv: 'tex/sky_env.webp',
-  frond: 'tex/frond.webp', bougain: 'tex/bougain.webp',
+  frond: 'tex/frond.webp', bougain: 'tex/bougain.webp', bougainW: 'tex/bougain_wall.webp', livery: 'tex/livery.webp',
   muralEye: 'tex/mural_eye.webp', muralSun: 'tex/mural_sun.webp', muralLetters: 'tex/mural_letters.webp', billboard: 'tex/billboard.webp',
   gantry: 'tex/gantry.webp', chalk: 'tex/chalk.webp',
 };
@@ -148,7 +149,11 @@ async function boot() {
   world = buildStreet(scene, models, tex, { renderer, Q, lots, palmInfo, carInfo });
   tick('מכינים את הציור…');
   // the walker
-  player = new Player(camera, renderer.domElement, { x: -5.2, z: 6 });
+  player = new Player(camera, renderer.domElement, { x: -0.3, z: 6 });
+  // (the camera turned a little toward the cafes, as the owner's picture is: the street's end right of the middle, the painted
+  // eye over the second cafe in the picture)
+  player.yaw = 0.14;
+  player.pitch = 0.03;
   player.wantLock = !touch;
   player.colliders = world.colliders;
   if (models.hero) player.setModel(dressHero(models.hero));

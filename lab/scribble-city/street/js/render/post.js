@@ -214,14 +214,16 @@ void main() {
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722)) * uExposure;
     float tone = 1.0 - exp(-lum * 2.0);
     float fade = (1.0 - smoothstep(260.0, 900.0, z0)) * uPencilK;
-    float c1 = strokes(pp, axp, ayp, 0.95, 1.0, 0.0, lenK) * smoothstep(0.5, 0.25, tone);
-    float c2 = strokes(pp, axp, ayp, -0.62, 7.3, 0.0, lenK) * smoothstep(0.26, 0.1, tone);
-    float c3 = strokes(pp, axp, ayp, 0.2, 3.7, 0.0, lenK) * smoothstep(0.1, 0.02, tone);
+    // (the first set over everything but the brightest light - the pencil's grain in the colour, as in the owner's picture -
+    // pressed harder as it darkens; crossed in the shade, crossed again in the deepest)
+    float c1 = strokes(pp, axp, ayp, 0.95, 1.0, 0.0, lenK) * mix(0.3, 1.0, smoothstep(0.7, 0.28, tone));
+    float c2 = strokes(pp, axp, ayp, -0.62, 7.3, 0.0, lenK) * smoothstep(0.38, 0.14, tone);
+    float c3 = strokes(pp, axp, ayp, 0.2, 3.7, 0.0, lenK) * smoothstep(0.15, 0.04, tone);
     // (the ground drawn lighter: the wet street is its reflections more than its stone)
-    float dark = (1.0 - (1.0 - c1) * (1.0 - c2) * (1.0 - c3)) * (floorP ? 0.45 : 1.0);
-    col = mix(col, col * vec3(0.3, 0.26, 0.55), clamp(dark * fade, 0.0, 1.0));
-    float lt = strokes(pp, axp, ayp, 0.95, 1.0, 0.5, lenK) * smoothstep(0.5, 0.85, tone);
-    col += col * vec3(0.45, 0.25, 0.05) * lt * fade * 0.6;
+    float dark = (1.0 - (1.0 - c1) * (1.0 - c2) * (1.0 - c3)) * (floorP ? 0.6 : 1.0);
+    col = mix(col, col * vec3(0.52, 0.47, 0.72), clamp(dark * fade, 0.0, 1.0));
+    float lt = strokes(pp, axp, ayp, 0.95, 1.0, 0.5, lenK) * smoothstep(0.35, 0.8, tone);
+    col += col * vec3(0.5, 0.3, 0.08) * lt * fade * 0.8;
   }
 
   // ---- the pencil's lines: where one thing stands before another, and where a surface turns - gone over twice, the second time
@@ -231,7 +233,7 @@ void main() {
   float e2 = edgeAt(uv + jit);
   float press = 0.55 + 0.45 * vnoise(uv * res / 7.0 + 3.1);
   float ink = max(e1, e2 * 0.7) * press;
-  vec3 inkCol = vec3(0.16, 0.08, 0.22) * (0.4 + 0.6 * comp(col));
+  vec3 inkCol = vec3(0.13, 0.08, 0.15) * (0.4 + 0.6 * comp(col));
   col = mix(col, inkCol, ink * uInkK);
 
   // ---- the light that spills
@@ -256,7 +258,7 @@ void main() {
   // the corners: a violet dusk round the edge of the picture
   vec2 q = uv - 0.5;
   float vig = smoothstep(0.85, 0.25, length(q * vec2(1.0, 0.85)));
-  col *= mix(vec3(0.8, 0.74, 0.88), vec3(1.0), vig);
+  col *= mix(vec3(0.8, 0.77, 0.86), vec3(1.0), vig);
   col = clamp(col, 0.0, 1.0);
   // the canvas under the paint, and a little grain against banding
   float cv = texture2D(tCanvas, uv * res / 512.0).r - 0.5;

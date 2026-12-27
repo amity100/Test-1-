@@ -14,8 +14,9 @@ export class Player {
     this.pos.y = groundHeight(this.pos.x, this.pos.z);
     this.heading = opts.heading ?? 0; // forward is (-sin, -cos): 0 faces -z, down the boulevard to the sun
     this.yaw = this.heading;
-    this.pitch = -0.1;
-    this.dist = 4.1;
+    // (close behind him and low, as the owner's picture has it: he fills the left of the picture, the street goes on past him)
+    this.pitch = -0.05;
+    this.dist = 2.9;
     this.speed = 0;
     this.vel = new THREE.Vector2();
     this.keys = new Set();

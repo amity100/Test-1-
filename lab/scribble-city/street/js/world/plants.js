@@ -1,11 +1,11 @@
 // The palms (models/palms.glb from tools/street/bl_palms.py): four of them, each drawn many times over (instanced) along the
-// promenade, at the hotels' curb, through the park and over the dunes. Their fronds sway from the crown and flutter at the tips,
+// promenade, at the cafes' curb and on the sand. Their fronds sway from the crown and flutter at the tips,
 // and glow where the evening shines through them.
 import * as THREE from 'three';
 import { paint, U } from '../render/mats.js';
 import { MIRROR_LAYER } from '../render/mirror.js';
 import { decode } from './kit.js';
-import { CROSS, PROM_X1, STREET_X0, STREET_X1, Z0, Z1, beachHeight, crossAt } from './layout.js';
+import { PROM_X1, STREET_X0, STREET_X1, Z0, Z1, beachHeight, crossAt, PIER } from './layout.js';
 
 const C = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 // the palms' slots: 0 bark, 1 ring, 2 the crown's heart, 3 coconut, 4 frond, 5 dead frond
@@ -66,28 +66,26 @@ function places() {
   const r = rng(77);
   const out = [];
   const nearCross = (z, pad) => !!crossAt(z, pad);
-  // the promenade's double row, the boulevard's own
-  for (let z = Z1 - 4; z > Z0 + 4; z -= 17 + r() * 6) {
+  // the promenade's row by the curb, and a second, sparser, by its railing
+  for (let z = Z1 - 4; z > Z0 + 4; z -= 16 + r() * 6) {
     if (nearCross(z, 4)) continue;
-    out.push([16.6 + (r() - 0.5) * 0.6, z, Math.floor(r() * 2), r() * 6.28, 0.95 + r() * 0.15]);
+    out.push([STREET_X1 + 1.5 + (r() - 0.5) * 0.3, z, Math.floor(r() * 2), r() * 6.28, 0.95 + r() * 0.15]);
   }
-  for (let z = Z1 - 10; z > Z0 + 4; z -= 38 + r() * 24) {
+  for (let z = Z1 - 12; z > Z0 + 4; z -= 30 + r() * 18) {
     if (nearCross(z, 4)) continue;
-    out.push([20.2 + (r() - 0.5) * 0.6, z, 2 + Math.floor(r() * 2), r() * 6.28, 0.9 + r() * 0.2]);
+    out.push([PROM_X1 - 1.4 + (r() - 0.5) * 0.3, z, 2 + Math.floor(r() * 2), r() * 6.28, 0.9 + r() * 0.2]);
   }
-  // at the hotels' curb, between the parked cars, away from the corners
-  for (let z = Z1 - 8; z > Z0 + 4; z -= 17 + r() * 5) {
+  // on the cafes' sidewalk by the curb, away from the corners
+  for (let z = Z1 - 8; z > Z0 + 4; z -= 18 + r() * 6) {
     if (nearCross(z, 8)) continue;
-    out.push([STREET_X0 - 1.1, z, Math.floor(r() * 4), r() * 6.28, 0.85 + r() * 0.2]);
+    out.push([STREET_X0 - 0.95, z, Math.floor(r() * 4), r() * 6.28, 0.85 + r() * 0.2]);
   }
-  // the park: in groups of two and three
-  for (let z = Z1; z > Z0; z -= 34 + r() * 22) {
-    const gx = 26 + r() * 15, gz = z + (r() - 0.5) * 8;
-    const n = 1 + Math.floor(r() * 2);
-    for (let k = 0; k < n; k++) out.push([gx + (r() - 0.5) * 5, gz + (r() - 0.5) * 5, Math.floor(r() * 4), r() * 6.28, 0.8 + r() * 0.35]);
+  // on the sand, a few, leaning toward the sea
+  for (let z = Z1; z > Z0; z -= 26 + r() * 22) {
+    const x = 24 + r() * 20;
+    if (Math.abs(z - PIER.z) < PIER.half + 3) continue;
+    out.push([x, z + (r() - 0.5) * 10, 2 + Math.floor(r() * 2), r() * 6.28, 0.75 + r() * 0.35]);
   }
-  // over the dunes, leaning toward the sea
-  for (let z = Z1; z > Z0; z -= 20 + r() * 18) out.push([45 + r() * 18, z + (r() - 0.5) * 10, 2 + Math.floor(r() * 2), r() * 6.28, 0.75 + r() * 0.35]);
   return out;
 }
 

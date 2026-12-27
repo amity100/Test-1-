@@ -1,11 +1,11 @@
 // The ground of the street: the road with its lines worn into it and the water lying on it, the curbs, the terraces' stone
-// tiles before the hotels, the promenade's pale pavers under the palms, the park's grass and the walk through it, the dunes, the
-// sand, and the sea out to the horizon with the sunset's road of gold on it.
+// tiles before the cafes, the promenade's pale pavers under the palms, its wall over the beach, the sand, the pier's planks, and
+// the sea out to the horizon with the sunset's road of gold on it.
 import * as THREE from 'three';
 import { paint, tiled, U } from '../render/mats.js';
 import { SUN_DIR } from '../render/look.js';
 import {
-  CURB, STREET_X0, STREET_X1, WALK_X0, PROM_X1, PARK_X1, WATER_X, BEACH_WALK, CROSS, Z0, Z1, beachHeight,
+  CURB, STREET_X0, STREET_X1, WALK_X0, PROM_X1, SAND_X0, SAND_TOP, WATER_X, CROSS, Z0, Z1, beachHeight, CENTER_X, PARK_LINE_X, PIER,
 } from './layout.js';
 
 const FAR = -2600;
@@ -56,24 +56,25 @@ function curbX(z, x0, x1, dir) {
   return g;
 }
 
-// the road's lines, worn: the double yellow down the middle, the white of the parking lanes and their stalls, the zebra
-// crossings at each cross street (a mask worked out from the world position, sharp at any distance)
+// the road's lines, worn: a broken white line down the middle, the white of the parking lane and its stalls, the zebra crossings
+// at each cross street (a mask worked out from the world position, sharp at any distance)
 const ROAD_LINES = /* glsl */ `
 #ifdef ROAD_LINES
 {
   float x = vWPos.x, z = vWPos.z;
   float fx = max(fwidth(x), 1e-4), fz = max(fwidth(z), 1e-4);
   float yel = 0.0, wht = 0.0;
-  if (x > ${STREET_X0.toFixed(1)} && x < ${STREET_X1.toFixed(1)}) {
-    yel = max(1.0 - smoothstep(0.055 - fx, 0.055 + fx, abs(x - 4.86)), 1.0 - smoothstep(0.055 - fx, 0.055 + fx, abs(x - 5.14)));
-    float edge = max(1.0 - smoothstep(0.06 - fx, 0.06 + fx, abs(x + 0.5)), 1.0 - smoothstep(0.06 - fx, 0.06 + fx, abs(x - 10.5)));
+  if (x > ${STREET_X0.toFixed(2)} && x < ${STREET_X1.toFixed(2)}) {
+    // (the owner's picture: a white line down the middle, broken - 3.6 m of paint, 5.4 m of road)
+    float ph = fract(z / 9.0);
+    float fp = fz / 9.0;
+    float dash = smoothstep(0.0, fp * 1.5, ph) * (1.0 - smoothstep(0.4 - fp * 1.5, 0.4, ph));
+    float ctr = (1.0 - smoothstep(0.07 - fx, 0.07 + fx, abs(x - ${CENTER_X.toFixed(2)}))) * dash;
+    float edge = 1.0 - smoothstep(0.065 - fx, 0.065 + fx, abs(x - ${PARK_LINE_X.toFixed(2)}));
     // the parking stalls, a tick every 6.5 m
     float tick = (1.0 - smoothstep(0.05 - fz, 0.05 + fz, abs(fract(z / 6.5 + 0.5) - 0.5) * 6.5));
-    float inPark = step(x, -0.5) * step(-2.6, x) + step(10.5, x) * step(x, 12.6);
-    // the lanes' dashes: 3 m of white, 6 m of none, between the two lanes each way
-    float dash = 1.0 - smoothstep(1.5 - fz, 1.5 + fz, abs(fract(z / 9.0) - 0.5) * 9.0);
-    float lanes = max(1.0 - smoothstep(0.06 - fx, 0.06 + fx, abs(x - 2.15)), 1.0 - smoothstep(0.06 - fx, 0.06 + fx, abs(x - 7.9)));
-    wht = max(max(edge, tick * inPark), lanes * dash);
+    float inPark = step(${PARK_LINE_X.toFixed(2)}, x) * step(x, ${(STREET_X1 - 0.35).toFixed(2)});
+    wht = max(max(edge, tick * inPark), ctr);
   }
   // the crossings: bars along the road, 0.5 m wide, 0.5 m apart, 3 m long, at both sides of each cross street
   ${CROSS.map((c) => `{
@@ -82,7 +83,7 @@ const ROAD_LINES = /* glsl */ `
     float inZ = 1.0 - smoothstep(1.5 - fz, 1.5 + fz, dz);
     wht = max(wht, bar * inZ * step(${STREET_X0.toFixed(1)}, x) * step(x, ${STREET_X1.toFixed(1)}));
     // and across the cross street's mouth, along the boulevard's sidewalk
-    float dx = abs(x - (-9.0));
+    float dx = abs(x - (${((WALK_X0 + STREET_X0) / 2).toFixed(1)}));
     float bar2 = 1.0 - smoothstep(0.25 - fz, 0.25 + fz, abs(fract(z / 1.0) - 0.5));
     float inX = (1.0 - smoothstep(1.5 - fx, 1.5 + fx, dx)) * step(abs(z - (${c.z.toFixed(1)})), ${c.half.toFixed(1)});
     wht = max(wht, bar2 * inX);
@@ -107,18 +108,18 @@ export function buildGround(tex) {
   const asph = tiled(tex.asphalt), asphN = tiled(tex.asphaltN, false);
   const walk = tiled(tex.walk), walkN = tiled(tex.walkN, false);
   const prom = tiled(tex.prom), promN = tiled(tex.promN, false);
-  const grass = tiled(tex.grass), sand = tiled(tex.sand), sandN = tiled(tex.sandN, false);
+  const sand = tiled(tex.sand), sandN = tiled(tex.sandN, false);
   tiled(tex.puddles, false);
   U.uPuddles.value = tex.puddles;
 
   const road = paint({
     map: asph, normalMap: asphN, normalScale: 0.9, rough: 0.82, wet: 1.0, defines: ['ROAD_LINES'],
-    fragHead: 'float lineK = 0.0;\n', colorCode: ROAD_LINES, key: 'road', color: 0xffffff,
+    // (lighter than the stone's picture: the reference's street is a violet grey, its grain and cracks seen even in the wet)
+    fragHead: 'float lineK = 0.0;\n', colorCode: ROAD_LINES, key: 'road', color: new THREE.Color(1.6, 1.5, 1.75),
   });
-  const walkM = paint({ map: walk, normalMap: walkN, normalScale: 0.7, rough: 0.7, wet: 0.55, key: 'walk' });
+  const walkM = paint({ map: walk, normalMap: walkN, normalScale: 0.7, rough: 0.7, wet: 0.55, key: 'walk', color: new THREE.Color().setRGB(0.84, 0.82, 0.86, THREE.SRGBColorSpace) });
   const promM = paint({ map: prom, normalMap: promN, normalScale: 0.6, rough: 0.66, wet: 0.45, key: 'prom' });
   const curbM = paint({ color: new THREE.Color().setRGB(0.78, 0.72, 0.74, THREE.SRGBColorSpace), rough: 0.75, wet: 0.5, key: 'curb' });
-  const grassM = paint({ map: grass, rough: 0.95, key: 'grass' });
   const sandM = paint({ map: sand, normalMap: sandN, normalScale: 0.8, rough: 0.92, key: 'sand' });
 
   const add = (geo, mat, name, shadow = true) => {
@@ -154,31 +155,45 @@ export function buildGround(tex) {
     zPrev = c.z + c.half;
   }
   for (const g of walkGeos) add(g, walkM, 'walk');
-  // ---- the promenade, the park, the beach walk
+  // ---- the promenade, its curb, its wall over the beach (the coping the railing stands on, the wall's face down to the sand)
   add(strip(STREET_X1, PROM_X1, FAR, Z1, CURB, 6, 4), promM, 'promenade');
   curbGeos.push(curbZ(STREET_X1, FAR, Z1, -1));
   for (const g of curbGeos) add(g, curbM, 'curb');
-  add(strip(PROM_X1, BEACH_WALK[0], FAR, Z1, CURB, 3), grassM, 'park');
-  add(strip(BEACH_WALK[1], PARK_X1 + 0.6, FAR, Z1, CURB, 3), grassM, 'park');
-  add(strip(BEACH_WALK[0], BEACH_WALK[1], FAR, Z1, CURB + 0.005, 6), promM, 'beachwalk');
-
-  // ---- the dunes and the sand, down to the water
   {
-    const nx = 52, nz = 220;
-    const x0 = PARK_X1, x1 = WATER_X + 6, z0 = -900, z1 = Z1;
+    const wallM = paint({ color: new THREE.Color().setRGB(0.74, 0.68, 0.66, THREE.SRGBColorSpace), rough: 0.85, key: 'seawall' });
+    add(strip(PROM_X1, SAND_X0, FAR, Z1, CURB + 0.08, 2, 4), wallM, 'coping');
+    const face = new THREE.PlaneGeometry(Z1 - FAR, CURB + 0.08 - (SAND_TOP - 0.25), 1, 1);
+    face.rotateY(Math.PI / 2);
+    face.translate(SAND_X0, (CURB + 0.08 + SAND_TOP - 0.25) / 2, (FAR + Z1) / 2);
+    add(face, wallM, 'seawall');
+    const lip = new THREE.PlaneGeometry(Z1 - FAR, 0.08, 1, 1);
+    lip.rotateY(-Math.PI / 2);
+    lip.translate(PROM_X1, CURB + 0.04, (FAR + Z1) / 2);
+    add(lip, wallM, 'coping-lip');
+  }
+  // ---- the pier's planks, out over the sand and the water
+  {
+    const pierM = paint({ map: walk, normalMap: walkN, normalScale: 0.5, color: new THREE.Color().setRGB(0.62, 0.46, 0.36, THREE.SRGBColorSpace), rough: 0.8, wet: 0.35, key: 'pier' });
+    add(strip(SAND_X0, PIER.x1, PIER.z - PIER.half, PIER.z + PIER.half, CURB + 0.08, 3, 1), pierM, 'pier');
+  }
+
+  // ---- the sand, from the wall down to the water
+  {
+    const nx = 40, nz = 220;
+    const x0 = SAND_X0, x1 = WATER_X + 6, z0 = -900, z1 = Z1;
     const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, nx, nz);
     g.rotateX(-Math.PI / 2);
     g.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
     const p = g.attributes.position, uv = g.attributes.uv;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i);
-      p.setY(i, beachHeight(x, z) + (x < PARK_X1 + 0.7 ? -0.02 : 0));
+      p.setY(i, beachHeight(Math.max(x, SAND_X0 + 0.01), z));
       uv.setXY(i, x / 4, -z / 4);
     }
     g.computeVertexNormals();
     add(g, sandM, 'sand');
     // the far beach: flat, under the haze
-    add(strip(x0, x1, FAR, z0, 0.2, 4), sandM, 'sand-far', false);
+    add(strip(x0, x1, FAR, z0, SAND_TOP - 0.2, 4), sandM, 'sand-far', false);
   }
 
   // ---- the sea: the sky in it (the scene's environment, smooth), its waves in a normal map, and the sun's road of gold
