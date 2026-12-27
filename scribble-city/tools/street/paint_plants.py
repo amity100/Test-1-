@@ -1,6 +1,6 @@
 # The leaves, painted: a palm's frond (its leaflets either side of the stem, the light catching their tips) and a mass of
 # bougainvillea (the papery magenta bracts in threes, small green leaves among them), both with the sky cut out round them.
-# Usage: python paint_plants.py <out dir>     (writes frond.webp, bougain.webp)
+# Usage: python paint_plants.py <out dir>     (writes frond.webp, bougain.webp, bougain_wall.webp)
 import math
 import os
 import random
@@ -228,4 +228,125 @@ def bougain(seed):
 
 
 bougain(7).save(os.path.join(OUT, 'bougain.webp'), quality=92, method=6)
+
+
+# ---------------------------------------------------------------- the fronts' bougainvillea: four pictures, 2 x 2, 2048 x 2048
+# (tools/street/bl_town.py: cell 0 a mass, 1 a spray hanging, 2 a looser mass full of flowers, 3 a long thin spray). Richer than
+# the props' pair: the bracts in many more clusters, from a deep wine in the shade to a hot pink where the sun is, a few nearly
+# white at the tips; the leaves fewer and darker, showing only between them
+def rich_bract(d, x, y, L, sh, hue, r):
+    a0 = r.uniform(0, 2 * math.pi)
+    base = lerp([0.42, 0.02, 0.22], [1.0, 0.2, 0.6], sh)
+    base = lerp(base, [0.82, 0.06, 0.62], hue * 0.45)
+    hi = lerp(base, [1.0, 0.72, 0.9], 0.35 + 0.3 * sh)
+    lo = lerp(base, [0.25, 0.0, 0.12], 0.45)
+    for k in range(3):
+        a = a0 + k * 2 * math.pi / 3 + r.uniform(-0.25, 0.25)
+        pts = []
+        for j in range(12):
+            th = j / 12 * 2 * math.pi
+            px = (math.cos(th) * 0.5 + 0.5) * L
+            py = math.sin(th) * L * 0.44 * (1 - 0.25 * math.cos(th))
+            pts.append((x + px * math.cos(a) - py * math.sin(a), y + px * math.sin(a) + py * math.cos(a)))
+        d.polygon(pts, fill=col(lo if k == 2 and sh < 0.5 else base))
+        # the papery veins, lit
+        d.line([(x, y), (x + math.cos(a) * L * 0.9, y + math.sin(a) * L * 0.9)], fill=col(hi, 210), width=max(1, SS))
+        b = a + 0.5
+        d.line([(x + math.cos(a) * L * 0.3, y + math.sin(a) * L * 0.3), (x + math.cos(a) * L * 0.55 + math.cos(b) * L * 0.18,
+                y + math.sin(a) * L * 0.55 + math.sin(b) * L * 0.18)], fill=col(hi, 150), width=max(1, SS // 2))
+    d.ellipse([x - SS * 1.6, y - SS * 1.6, x + SS * 1.6, y + SS * 1.6], fill=col([0.99, 0.96, 0.8]))
+
+
+def rich_mass(seed, S=1024, loose=False):
+    r = random.Random(seed)
+    W = S * SS
+    im = Image.new('RGBA', (W, W), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    c = W / 2
+    lobes = [(r.uniform(-0.45, 0.45), r.uniform(-0.35, 0.4), r.uniform(0.12, 0.2)) for _ in range(12 if loose else 9)]
+
+    def place(spread=1.0):
+        while True:
+            lx, ly, ls = r.choice(lobes)
+            x, y = lx + r.gauss(0, ls * spread), ly + r.gauss(0, ls * spread)
+            if x * x + y * y < 0.94 * 0.94:
+                return x, y
+    leaves = []
+    for i in range(3600 if loose else 4400):
+        x, y = place(1.15)
+        leaves.append((math.hypot(x, y), x, y))
+    leaves.sort()
+    for rr, x, y in leaves:
+        depth = max(0.0, 1 - rr / 0.8)
+        g = r.uniform(0, 1) * (1 - 0.6 * depth)
+        base = lerp([0.05, 0.17, 0.08], [0.24, 0.45, 0.17], g)
+        base = lerp(base, [0.03, 0.09, 0.05], 0.5 * depth)
+        leaf(d, c + x * c, c + y * c, r.uniform(0, 2 * math.pi), SS * r.uniform(11, 20), base)
+    # the bracts: in clusters all over, thickest and brightest at the top (where the sun is), deep in the shade below
+    n = 720 if loose else 600
+    items = []
+    for i in range(n):
+        x, y = place(1.0)
+        items.append((y, x))
+    # (the low ones first, those on top over them)
+    items.sort(key=lambda t: -t[0])
+    for y, x in items:
+        sh0 = min(1, max(0, 0.82 - 0.62 * (y + 0.35) + r.uniform(-0.22, 0.22)))
+        hue0 = r.uniform(0, 1)
+        for j in range(r.randrange(4, 10)):
+            rich_bract(d, c + x * c + r.gauss(0, SS * 10), c + y * c + r.gauss(0, SS * 10), SS * r.uniform(7.5, 12),
+                       min(1, max(0, sh0 + r.uniform(-0.18, 0.18))), hue0, r)
+    return finish(im, (S, S))
+
+
+def rich_cascade(seed, S=1024, thin=False):
+    r = random.Random(seed)
+    W = S * SS
+    im = Image.new('RGBA', (W, W), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    stems = []
+    for k in range(9 if thin else 15):
+        x0 = W * (0.5 + r.uniform(-0.12 if thin else -0.24, 0.12 if thin else 0.24))
+        L = W * r.uniform(0.55, 0.95)
+        bend = r.uniform(-0.15, 0.15)
+        pts = []
+        for j in range(44):
+            t = j / 43
+            pts.append((x0 + W * bend * t * t + W * 0.018 * math.sin(t * 8 + k), W * 0.02 + L * t))
+        stems.append(pts)
+    for pts in stems:
+        d.line(pts, fill=col([0.24, 0.16, 0.1]), width=max(1, SS * 2))
+    for pts in stems:
+        for j in range(2, len(pts)):
+            t = j / (len(pts) - 1)
+            x, y = pts[j]
+            for q in range(5):
+                g = r.uniform(0, 1)
+                base = lerp([0.05, 0.18, 0.08], [0.26, 0.48, 0.19], g)
+                spread = SS * ((10 if thin else 16) + (18 if thin else 30) * (1 - t))
+                leaf(d, x + r.gauss(0, spread), y + r.gauss(0, SS * 10), r.uniform(0, 2 * math.pi), SS * r.uniform(11, 19), base)
+    for pts in stems:
+        for j in range(3, len(pts)):
+            t = j / (len(pts) - 1)
+            if r.random() > 0.55 + 0.45 * t:
+                continue
+            x, y = pts[j]
+            sh0, hue0 = min(1, max(0, 0.95 - 0.55 * t + r.uniform(-0.25, 0.2))), r.uniform(0, 1)
+            for q in range(r.randrange(4, 9)):
+                rich_bract(d, x + r.gauss(0, SS * ((10 if thin else 14) + 16 * (1 - t))), y + r.gauss(0, SS * 10),
+                           SS * r.uniform(7.5, 11), sh0, hue0, r)
+    return finish(im, (S, S))
+
+
+def wall_atlas(seed):
+    out = Image.new('RGBA', (2048, 2048), (0, 0, 0, 0))
+    out.paste(rich_mass(seed), (0, 0))
+    out.paste(rich_cascade(seed + 1), (1024, 0))
+    out.paste(rich_mass(seed + 2, loose=True), (0, 1024))
+    out.paste(rich_cascade(seed + 3, thin=True), (1024, 1024))
+    return out
+
+
+if os.environ.get('WALL_ONLY') or True:
+    wall_atlas(11).save(os.path.join(OUT, 'bougain_wall.webp'), quality=90, method=6)
 print('ok')

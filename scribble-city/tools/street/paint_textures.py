@@ -222,76 +222,147 @@ def disc(xx, yy, cx, cy, rx, ry):
 
 
 SW, SH = 512, 256
+
+
+def glow(xx, yy, cx, cy, r):
+    return np.exp(-(((xx - cx) / r) ** 2 + ((yy - cy) / (r * 2.0)) ** 2))
+
+
 for k in range(8):
-    r = np.random.default_rng(500 + k)
-    yy, xx = np.mgrid[0:SH, 0:SW] / np.array([SH, SW])[:, None, None]
+    # (27.12, the owner's picture: every cafe a warm room - amber walls, dark wood, many lamps hung low, the bar's bottles
+    # glittering, people at the tables and the counter)
+    r = np.random.default_rng(700 + k)
     xx = np.mgrid[0:SH, 0:SW][1] / SW
     yy = np.mgrid[0:SH, 0:SW][0] / SH
-    wall = [np.array([1.0, 0.8, 0.58]), np.array([0.98, 0.62, 0.55]), np.array([0.55, 0.82, 0.78]), np.array([1.0, 0.88, 0.66]),
-            np.array([0.9, 0.62, 0.8]), np.array([0.98, 0.72, 0.48]), np.array([0.7, 0.85, 0.95]), np.array([1.0, 0.7, 0.66])][k]
-    img = np.ones((SH, SW, 3)) * wall * 0.75
-    # the light: pools under each lamp, warm
-    nl = int(r.integers(3, 6))
-    lamps = [((j + 0.5) / nl + r.uniform(-0.04, 0.04), r.uniform(0.12, 0.2)) for j in range(nl)]
+    wall = [np.array([1.0, 0.64, 0.34]), np.array([1.0, 0.74, 0.44]), np.array([0.94, 0.5, 0.32]), np.array([1.0, 0.6, 0.48]),
+            np.array([0.86, 0.36, 0.28]), np.array([1.0, 0.7, 0.4]), np.array([0.95, 0.56, 0.4]), np.array([1.0, 0.8, 0.52])][k]
+    tex = 0.9 + 0.1 * band(SW, 20, 80, 900 + k)[:SH, :SW]
+    img = wall[None, None, :] * tex[..., None] * 0.62
+    # wallpaper or brick on the upper wall
+    if k % 3 == 0:
+        bx = (np.floor(yy * 22) % 2) * 0.5
+        mortar = ((np.abs(((xx * 26 + bx) % 1) - 0.5) > 0.46) | (np.abs(((yy * 22) % 1) - 0.5) > 0.42))
+        img[mortar & (yy < 0.55)] *= 0.72
+    elif k % 3 == 1:
+        stripe = 0.92 + 0.08 * np.sign(np.sin(xx * 140))
+        img[yy < 0.55] *= stripe[yy < 0.55][..., None]
+    # the lamps: globes hung low on cords, each a pool of warm light on the wall round it
+    nl = int(r.integers(4, 7))
+    lamps = [((j + 0.5) / nl + r.uniform(-0.03, 0.03), r.uniform(0.14, 0.26)) for j in range(nl)]
     pool = np.zeros((SH, SW))
     for lx, ly in lamps:
-        pool += np.exp(-(((xx - lx) / 0.16) ** 2 + ((yy - ly - 0.25) / 0.55) ** 2))
-    img = img * (0.55 + 0.75 * np.clip(pool, 0, 1.4)[..., None])
-    # a band of tiles or wood on the lower wall, the floor
-    img[yy > 0.62] = img[yy > 0.62] * np.array([0.9, 0.8, 0.75])
-    img[yy > 0.86] = (np.array([0.55, 0.36, 0.3]) * (0.8 + 0.2 * np.sin(xx[yy > 0.86] * 160))[..., None])
-    kind = k % 4
-    if kind in (0, 2):
-        # shelves of colour along the back
-        for row in range(3):
-            y0 = 0.28 + row * 0.12
-            img[(yy > y0 + 0.085) & (yy < y0 + 0.1)] = np.array([0.45, 0.3, 0.25])
-            x = 0.04
-            while x < 0.96:
-                w = r.uniform(0.012, 0.03)
-                h = r.uniform(0.04, 0.08)
-                col = r.choice([np.array([1.0, 0.3, 0.45]), np.array([0.2, 0.75, 0.8]), np.array([1.0, 0.85, 0.3]), np.array([0.55, 0.4, 0.9]),
-                                np.array([1.0, 0.55, 0.25]), np.array([0.4, 0.85, 0.5]), np.array([0.95, 0.95, 0.9])])
-                m = (xx > x) & (xx < x + w) & (yy > y0 + 0.085 - h) & (yy < y0 + 0.085)
-                img[m] = col * 0.9
-                x += w + r.uniform(0.002, 0.012)
+        pool += glow(xx, yy, lx, ly + 0.12, 0.14)
+    img = img * (0.5 + 0.95 * np.clip(pool, 0, 1.5)[..., None])
+    # the wainscot: dark wood panels below, their frames lit along the top
+    wood = np.array([0.32, 0.16, 0.08]) * (0.85 + 0.15 * band(SW, 30, 120, 950 + k)[:SH, :SW])[..., None]
+    m = (yy > 0.55) & (yy < 0.86)
+    img[m] = wood[m] * (0.8 + 0.5 * np.clip(pool, 0, 1.2)[m][..., None])
+    for j in range(9):
+        px0 = j / 9 + 0.012
+        fr = (yy > 0.6) & (yy < 0.82) & (np.abs(xx - px0 - 0.045) < 0.046) & ~((yy > 0.615) & (yy < 0.805) & (np.abs(xx - px0 - 0.045) < 0.04))
+        img[fr] *= 1.35
+    img[(yy > 0.545) & (yy < 0.56)] = np.array([0.9, 0.62, 0.3])
+    # the floor: tiles, black and white or terracotta
+    fl = yy > 0.86
+    if k % 2 == 0:
+        ch = ((np.floor(xx * 32 + (yy - 0.86) * 40) + np.floor((yy - 0.86) * 40)) % 2)
+        img[fl] = (np.array([0.82, 0.74, 0.62]) * ch[..., None] + np.array([0.12, 0.08, 0.07]) * (1 - ch)[..., None])[fl]
     else:
-        # a cafe: a long counter, a menu board, framed pictures
-        img[(yy > 0.18) & (yy < 0.42) & (xx > 0.08) & (xx < 0.3)] = np.array([0.12, 0.1, 0.12])
-        for j in range(5):
-            m = (yy > 0.22 + j * 0.04) & (yy < 0.235 + j * 0.04) & (xx > 0.1) & (xx < 0.1 + r.uniform(0.08, 0.18))
+        img[fl] = (np.array([0.62, 0.3, 0.18]) * (0.85 + 0.15 * np.sin(xx * 200)[..., None]))[fl]
+    img[fl] *= (0.7 + 0.5 * np.clip(pool, 0, 1.2)[fl])[..., None]
+    kind = k % 4
+    if kind in (0, 1):
+        # the bar: a mirror behind, shelves of bottles glittering in it, the counter in front with its brass rail
+        mm = (yy > 0.2) & (yy < 0.52) & (xx > 0.12) & (xx < 0.88)
+        img[mm] = img[mm] * 0.55 + np.array([0.35, 0.22, 0.16]) * 0.45
+        for row in range(3):
+            y0 = 0.27 + row * 0.09
+            img[(yy > y0 + 0.06) & (yy < y0 + 0.07) & (xx > 0.12) & (xx < 0.88)] = np.array([0.55, 0.32, 0.16])
+            x = 0.13
+            while x < 0.87:
+                w = r.uniform(0.008, 0.016)
+                h = r.uniform(0.04, 0.062)
+                col = r.choice([np.array([1.0, 0.62, 0.2]), np.array([0.3, 0.7, 0.35]), np.array([0.95, 0.9, 0.8]), np.array([0.75, 0.22, 0.2]),
+                                np.array([0.4, 0.55, 0.85]), np.array([1.0, 0.8, 0.4])])
+                m = (xx > x) & (xx < x + w) & (yy > y0 + 0.06 - h) & (yy < y0 + 0.06)
+                neck = (xx > x + w * 0.35) & (xx < x + w * 0.65) & (yy > y0 + 0.06 - h - 0.02) & (yy < y0 + 0.06 - h)
+                img[m] = col * 0.8
+                img[neck] = col * 0.6
+                # (a glint down the bottle)
+                img[(xx > x + w * 0.2) & (xx < x + w * 0.35) & (yy > y0 + 0.06 - h * 0.85) & (yy < y0 + 0.06 - h * 0.3)] = col * 1.6 + 0.3
+                x += w + r.uniform(0.002, 0.008)
+        cm = (yy > 0.6) & (yy < 0.86) & (xx > 0.08) & (xx < 0.92)
+        img[cm] = np.array([0.22, 0.1, 0.05]) * (0.9 + 0.2 * np.clip(pool, 0, 1.2)[cm][..., None])
+        img[(yy > 0.592) & (yy < 0.612) & (xx > 0.07) & (xx < 0.93)] = np.array([1.2, 0.85, 0.42])
+    elif kind == 2:
+        # a shop: shelves of goods along the back, lit
+        for row in range(4):
+            y0 = 0.16 + row * 0.1
+            img[(yy > y0 + 0.08) & (yy < y0 + 0.09)] = np.array([0.5, 0.3, 0.18])
+            x = 0.03
+            while x < 0.97:
+                w = r.uniform(0.012, 0.03)
+                h = r.uniform(0.04, 0.075)
+                col = r.choice([np.array([1.0, 0.35, 0.4]), np.array([0.25, 0.7, 0.75]), np.array([1.0, 0.85, 0.3]), np.array([0.6, 0.4, 0.85]),
+                                np.array([1.0, 0.55, 0.25]), np.array([0.45, 0.8, 0.45]), np.array([0.95, 0.92, 0.85])])
+                m = (xx > x) & (xx < x + w) & (yy > y0 + 0.08 - h) & (yy < y0 + 0.08)
+                img[m] = col * (0.7 + 0.4 * np.clip(pool, 0, 1.2)[m][..., None])
+                x += w + r.uniform(0.002, 0.01)
+    else:
+        # a cafe's room: framed pictures, a chalk menu, a big mirror with the lamps in it
+        img[(yy > 0.16) & (yy < 0.44) & (xx > 0.06) & (xx < 0.27)] = np.array([0.08, 0.09, 0.08])
+        for j in range(6):
+            m = (yy > 0.2 + j * 0.04) & (yy < 0.212 + j * 0.04) & (xx > 0.08) & (xx < 0.08 + r.uniform(0.07, 0.17))
             img[m] = np.array([0.95, 0.92, 0.85])
         for j in range(3):
-            fx = 0.45 + j * 0.15
-            m = (yy > 0.24) & (yy < 0.4) & (xx > fx) & (xx < fx + 0.09)
-            img[m] = r.choice([np.array([0.95, 0.5, 0.4]), np.array([0.3, 0.6, 0.8]), np.array([0.9, 0.8, 0.4])])
-        m = (yy > 0.6) & (yy < 0.88) & (xx > 0.05) & (xx < 0.95)
-        img[m] = np.array([0.5, 0.25, 0.22]) * (0.85 + 0.15 * (yy[m] < 0.63))[..., None]
-        img[(yy > 0.6) & (yy < 0.625) & (xx > 0.05) & (xx < 0.95)] = np.array([0.95, 0.9, 0.85])
-    # people: dark warm shapes, a head and shoulders above the counter or among the shelves
-    for j in range(int(r.integers(1, 4))):
-        px = r.uniform(0.15, 0.85)
-        ph = r.uniform(0.42, 0.5)
-        col = r.choice([np.array([0.25, 0.15, 0.2]), np.array([0.4, 0.2, 0.25]), np.array([0.2, 0.2, 0.3])])
-        img[disc(xx, yy, px, ph, 0.022, 0.06)] = col
-        m = (np.abs(xx - px) < 0.05 - (yy - ph - 0.05).clip(0, 1) * 0.0) & (yy > ph + 0.05) & (yy < 0.95)
-        img[m & disc(xx, yy, px, ph + 0.45, 0.06, 0.4)] = col * 1.1
-    # a plant in a pot
-    if r.random() < 0.7:
-        px = r.choice([0.06, 0.94])
-        for j in range(30):
-            a = r.uniform(-1.4, 1.4)
-            L = r.uniform(0.05, 0.16)
+            fx = 0.36 + j * 0.18
+            m = (yy > 0.2) & (yy < 0.42) & (xx > fx) & (xx < fx + 0.12)
+            img[m] = np.array([0.75, 0.5, 0.2])
+            m2 = (yy > 0.215) & (yy < 0.405) & (xx > fx + 0.01) & (xx < fx + 0.11)
+            img[m2] = r.choice([np.array([0.95, 0.5, 0.4]), np.array([0.3, 0.5, 0.7]), np.array([0.9, 0.75, 0.4]), np.array([0.5, 0.65, 0.45])])
+    # people: at the counter or the tables, dark against the warm room, the light catching the tops of their heads and shoulders
+    for j in range(int(r.integers(3, 7))):
+        px = r.uniform(0.08, 0.92)
+        seated = r.random() < 0.6
+        ph = r.uniform(0.5, 0.56) if seated else r.uniform(0.36, 0.42)
+        col = r.choice([np.array([0.16, 0.08, 0.08]), np.array([0.3, 0.12, 0.14]), np.array([0.12, 0.12, 0.2]), np.array([0.4, 0.22, 0.14])])
+        sc = r.uniform(0.9, 1.15)
+        head = disc(xx, yy, px, ph, 0.02 * sc, 0.05 * sc)
+        body = disc(xx, yy, px, ph + 0.3 * sc, 0.055 * sc, 0.25 * sc) & (yy > ph + 0.05 * sc)
+        img[body & (yy < (0.86 if not seated else 0.78))] = col
+        img[head] = col * 1.2
+        # (the warm light along the top of the head and the shoulders)
+        rim = disc(xx, yy, px, ph - 0.012, 0.02 * sc, 0.045 * sc) & ~disc(xx, yy, px, ph + 0.006, 0.02 * sc, 0.05 * sc)
+        img[rim] = np.array([1.3, 0.8, 0.45])
+        if seated:
+            # a little table before them, a cup on it
+            tm = (np.abs(xx - px - 0.05) < 0.05) & (yy > 0.7) & (yy < 0.715)
+            img[tm] = np.array([0.6, 0.4, 0.25])
+            img[(np.abs(xx - px - 0.05) < 0.005) & (yy > 0.715) & (yy < 0.86)] = np.array([0.1, 0.08, 0.07])
+    # plants hanging and standing
+    if r.random() < 0.8:
+        px = r.choice([0.05, 0.95])
+        for j in range(40):
+            a = r.uniform(-1.5, 1.5)
+            L = r.uniform(0.05, 0.18)
             for t in np.linspace(0, 1, 12):
                 cx = px + np.sin(a) * L * t * 0.5
-                cy = 0.78 - np.cos(a) * L * t * 2
-                img[disc(xx, yy, cx, cy, 0.006, 0.012)] = np.array([0.2, 0.55, 0.3]) * (0.7 + 0.4 * t)
-        img[(np.abs(xx - px) < 0.025) & (yy > 0.76) & (yy < 0.86)] = np.array([0.75, 0.4, 0.3])
-    # the lamps themselves, hung on cords
+                cy = 0.8 - np.cos(a) * L * t * 2
+                img[disc(xx, yy, cx, cy, 0.006, 0.012)] = np.array([0.16, 0.42, 0.18]) * (0.7 + 0.5 * t)
+        img[(np.abs(xx - px) < 0.025) & (yy > 0.78) & (yy < 0.88)] = np.array([0.75, 0.38, 0.24])
+    # the lamps themselves on their cords: a bright core, a halo round it
+    halo = np.zeros((SH, SW))
     for lx, ly in lamps:
-        img[(np.abs(xx - lx) < 0.0015) & (yy < ly)] = np.array([0.2, 0.15, 0.15])
-        img[disc(xx, yy, lx, ly, 0.025, 0.035) & (yy > ly)] = np.array([1.9, 1.5, 0.95])
-    img = img * 1.15
+        img[(np.abs(xx - lx) < 0.0012) & (yy < ly)] = np.array([0.15, 0.1, 0.08])
+        sh = disc(xx, yy, lx, ly, 0.03, 0.05) & (yy < ly + 0.005)
+        img[sh] = np.array([0.25, 0.14, 0.08])
+        img[disc(xx, yy, lx, ly + 0.012, 0.016, 0.028)] = np.array([2.4, 1.9, 1.2])
+        halo += glow(xx, yy, lx, ly + 0.01, 0.035)
+    img = img + np.array([1.0, 0.62, 0.3])[None, None, :] * np.clip(halo, 0, 1.0)[..., None] * 0.55
+    # (the room darker toward its top and its corners: the lamps hang low)
+    img *= (0.72 + 0.28 * smooth(0.0, 0.25, yy))[..., None]
+    img *= (0.85 + 0.15 * (1 - np.abs(xx - 0.5) * 2))[..., None]
+    img = img * 1.2
     cy, cx = divmod(k, 4)
     atlas[C * 4 + cy * SH:C * 4 + (cy + 1) * SH, cx * SW:(cx + 1) * SW] = img
 # the lit ones may be brighter than white: kept as they are scaled to fit, the shader brings them back up (emissive)

@@ -142,7 +142,7 @@ export function buildCrowd(scene, gltf, seats, colliders, Q) {
     if (!tableOcc.get(key) || r() < 0.22) continue;
     statics.push({ pose: r() < 0.62 ? 'sit_a' : 'sit_b', x: c.x, y: CURB + (c.cushion ? 0.04 : 0), z: c.z, rot: c.rot + Math.PI, s: 0.93 + r() * 0.1, who: dress() });
   }
-  // ---- standing: at the promenade's edge looking out over the park to the sea, alone or two together; by the cafes, talking
+  // ---- standing: at the promenade's railing looking out over the beach to the sea, alone or two together; by the cafes, talking
   for (let z = Z1 - 4; z > Z0; z -= 7 + r() * 16) {
     if (crossAt(z, 4)) continue;
     const n = r() < 0.45 ? 2 : 1;
@@ -152,7 +152,7 @@ export function buildCrowd(scene, gltf, seats, colliders, Q) {
   }
   for (let z = Z1 - 10; z > Z0; z -= 18 + r() * 30) {
     if (crossAt(z, 4)) continue;
-    const x = WALK_X0 + 7.2 + r() * 0.8;
+    const x = WALK_X0 + 4.3 + r() * 0.5;
     // (two facing each other)
     statics.push({ pose: 'stand', x, y: CURB, z, rot: -Math.PI / 2 + (r() - 0.5) * 0.4, s: 0.93 + r() * 0.1, who: dress() });
     statics.push({ pose: 'stand', x: x + 0.85, y: CURB, z: z + (r() - 0.5) * 0.3, rot: Math.PI / 2 + (r() - 0.5) * 0.4, s: 0.93 + r() * 0.1, who: dress() });
@@ -162,7 +162,7 @@ export function buildCrowd(scene, gltf, seats, colliders, Q) {
   // ---- walking: along the hotels' sidewalk, between the terraces and the curb's palms, and along the promenade between its
   // two rows of palms; each its own pace, either way
   const walkers = [];
-  const lanes = [[-7.6, -5.4, Q.phone ? 40 : 70], [STREET_X1 + 4.5, STREET_X1 + 6.2, Q.phone ? 36 : 64]];
+  const lanes = [[WALK_X0 + 3.5, WALK_X0 + 5.0, Q.phone ? 40 : 70], [STREET_X1 + 3.2, STREET_X1 + 5.6, Q.phone ? 36 : 64]];
   for (const [xa, xb, n] of lanes) {
     for (let i = 0; i < n; i++) {
       const dir = r() < 0.5 ? -1 : 1;

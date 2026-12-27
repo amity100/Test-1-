@@ -21,7 +21,7 @@ export function buildStreet(scene, models, tex, ctx) {
   }
   const palms = buildPalms(scene, models.palms, ctx.palmInfo || [], tex, colliders);
   const props = buildProps(scene, models.props, tex, lots, colliders, ctx.Q);
-  const cars = buildCars(scene, models.cars, ctx.carInfo, colliders, ctx.Q);
+  const cars = buildCars(scene, models.cars, ctx.carInfo, colliders, ctx.Q, tex);
   const skyline = buildSkyline(scene);
   const crowd = buildCrowd(scene, models.crowd, props.seats, colliders, ctx.Q);
   const signs = buildSigns(scene, tex, lots, colliders, ctx.Q);

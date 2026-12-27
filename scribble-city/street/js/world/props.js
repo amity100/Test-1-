@@ -7,7 +7,7 @@ import { paint, physical, U } from '../render/mats.js';
 import { MIRROR_LAYER } from '../render/mirror.js';
 import { LOOK } from '../render/look.js';
 import { decode, neonMat } from './kit.js';
-import { CURB, PROM_X1, STREET_X0, STREET_X1, WALK_X0, Z0, Z1, beachHeight, crossAt } from './layout.js';
+import { CURB, PROM_X1, STREET_X0, STREET_X1, WALK_X0, Z0, Z1, beachHeight, crossAt, PIER } from './layout.js';
 
 const C = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 // the props' slots (tools/street/bl_props.py): iron, brass, marble, rattan, umbrella A and B, terracotta, stone, wood, glow,
@@ -55,9 +55,9 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
     fabric: paint({ vcol: true, ao: true, rough: 0.9, side: THREE.DoubleSide, key: 'pr-fabric' }),
     // (a touch toward magenta: in the low red sun the bracts would read as crimson)
     petal: paint({ vcol: false, ao: true, map: bou, color: new THREE.Color(1.0, 0.72, 1.3), alphaTest: 0.45, side: THREE.DoubleSide, rough: 0.75, finalCode: LEAF_GLOW, key: 'pr-petal' }),
-    light: paint({ vcol: true, emissive: C(1.0, 0.8, 0.55), emissiveK: 2.4, rough: 0.2, brush: false, key: 'pr-light' }),
+    light: paint({ vcol: true, emissive: C(1.0, 0.8, 0.55), emissiveK: 1.0, rough: 0.2, brush: false, key: 'pr-light' }),
     glass: physical({ vcol: true, color: C(0.2, 0.18, 0.22), rough: 0.08, env: 1.0, emissive: new THREE.Color(0.35, 0.22, 0.14), key: 'pr-glass' }),
-    neon: neonMat(2.6),
+    neon: neonMat(1.15),
   };
   // the models, by name: each its geometry and material for every part of it
   const src = {};
@@ -121,8 +121,8 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
   // ---- the lamps: one lantern at the hotels' curb, two on the promenade's
   const lampsW = [], lampsE = [];
   for (let z = Z1 - 6; z > Z0; z -= 24) {
-    if (free(z, 7)) lampsW.push({ x: STREET_X0 - 0.55, z, rot: 0 });
-    if (free(z - 12, 2)) lampsE.push({ x: STREET_X1 + 0.6, z: z - 12, rot: 0 });
+    if (free(z, 7)) lampsW.push({ x: STREET_X0 - 0.5, z, rot: 0 });
+    if (free(z - 12, 2)) lampsE.push({ x: STREET_X1 + 0.75, z: z - 12, rot: 0 });
   }
   many('lamp', lampsW);
   many('lamp2', lampsE.map((p) => ({ ...p, rot: Math.PI / 2 })));
@@ -142,7 +142,7 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
       const za = Math.min(s.za, s.zb) + 1.4, zb = Math.max(s.za, s.zb) - 1.4;
       let k = 0;
       for (let z = zb; z > za; z -= 2.7, k++) {
-        for (const [x, row] of [[WALK_X0 + 2.3, 0], [WALK_X0 + 4.7, 1]]) {
+        for (const [x, row] of [[WALK_X0 + 1.35, 0], [WALK_X0 + 2.95, 1]]) {
           const tz = z + (row ? 1.0 : 0) + (r() - 0.5) * 0.25, tx = x + (r() - 0.5) * 0.2;
           tables.push({ x: tx, z: tz, rot: r() * 6.28 });
           const nc = 2 + Math.floor(r() * 2);
@@ -151,12 +151,12 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
             // (each chair faces its table, not quite square to it)
             chairs.push({ x: tx + Math.cos(a) * 0.62, z: tz + Math.sin(a) * 0.62, rot: -a - Math.PI / 2 + (r() - 0.5) * 0.4, tx, tz });
           }
-          if (row === 1 && k % 2 === 0) umbs.push({ x: tx, z: tz, rot: r() * 6.28, color: pair[0] });
+          if (row === 1 && k % 3 === 1 && lot.umb) umbs.push({ x: tx, z: tz, rot: r() * 6.28, color: pair[0] });
           colliders.push({ x: tx, z: tz, r: 0.75 });
         }
       }
       // planters at the terrace's ends, toward the sidewalk
-      plants.push({ x: WALK_X0 + 6.3, z: zb + 1.0, rot: Math.PI / 2 }, { x: WALK_X0 + 6.3, z: za - 1.0, rot: Math.PI / 2 });
+      plants.push({ x: WALK_X0 + 3.85, z: za - 0.9, rot: Math.PI / 2 });
     }
   });
   const FAR = Q.phone ? 90 : 150;
@@ -171,40 +171,7 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
   // ---- bougainvillea: masses of it along the tops of the awnings, sprays falling at their ends, some up the corners; round
   // bushes of it low in the park
   const masses = [], sprays = [], ups = [], bushes = [];
-  lots.forEach((lot) => {
-    for (const s of lot.shops || []) {
-      if (s.lobby || r() < 0.12) continue;
-      const za = Math.min(s.za, s.zb), zb = Math.max(s.za, s.zb);
-      // (one long garland over the awning, the masses overlapping, and sprays falling from it here and there)
-      for (let z = za + 0.4; z < zb - 0.2; z += 0.7 + r() * 0.35) {
-        masses.push({ x: WALK_X0 + 0.12, y: CURB + 3.8 + r() * 0.5, z, rot: (r() - 0.5) * 0.4, s: 1.15 + r() * 0.45 });
-        if (r() < 0.4) sprays.push({ x: WALK_X0 + 0.3, y: CURB + 4.3 + r() * 0.2, z: z + 0.3, rot: (r() - 0.5) * 0.6, s: 0.8 + r() * 0.35 });
-      }
-      if (r() < 0.7) sprays.push({ x: WALK_X0 + 0.25, y: CURB + 4.45 + r() * 0.3, z: za - 0.25, rot: (r() - 0.5) * 0.6, s: 0.9 + r() * 0.3 });
-      if (r() < 0.5) sprays.push({ x: WALK_X0 + 0.25, y: CURB + 4.45 + r() * 0.3, z: zb + 0.25, rot: (r() - 0.5) * 0.6, s: 0.9 + r() * 0.3 });
-    }
-    const z0 = Math.min(lot.z0, lot.z1), z1 = Math.max(lot.z0, lot.z1);
-    // (and up the corners, and from the balconies higher up: the reference's cascades)
-    if (r() < 0.8) ups.push({ x: WALK_X0 + 0.12, y: CURB + 6.6 + r() * 2.2, z: (r() < 0.5 ? z0 + 0.7 : z1 - 0.7), rot: (r() - 0.5) * 0.3, s: 1.1 + r() * 0.5 });
-    if (r() < 0.6) ups.push({ x: WALK_X0 + 0.12, y: CURB + 9.5 + r() * 3.0, z: z0 + 2 + r() * Math.max(1, z1 - z0 - 4), rot: (r() - 0.5) * 0.3, s: 1.0 + r() * 0.5 });
-    // cascades down the walls: from a balcony two or three floors up down to the awnings, a column of masses overlapping, thinner
-    // and sprayed at its foot (the reference's corner building, all but covered)
-    const nc = r() < 0.55 ? 1 + Math.floor(r() * 2) : 0;
-    for (let k = 0; k < nc; k++) {
-      const cz = k === 0 && r() < 0.6 ? (r() < 0.5 ? z0 + 1.2 : z1 - 1.2) : z0 + 2.5 + r() * Math.max(1, z1 - z0 - 5);
-      const top = CURB + 9.0 + r() * 5.0;
-      for (let y = top; y > CURB + 4.2; y -= 0.75 + r() * 0.3) {
-        const w = 0.75 + 0.5 * (y - CURB - 4.2) / (top - CURB - 4.2);
-        ups.push({ x: WALK_X0 + 0.16 + r() * 0.2, y, z: cz + (r() - 0.5) * 1.4 * w, rot: (r() - 0.5) * 0.5, s: (1.0 + r() * 0.5) * (0.75 + w * 0.4) });
-        if (r() < 0.5) ups.push({ x: WALK_X0 + 0.14, y: y - 0.3, z: cz + (r() - 0.5) * 2.4 * w, rot: (r() - 0.5) * 0.5, s: 0.8 + r() * 0.4 });
-      }
-      sprays.push({ x: WALK_X0 + 0.3, y: CURB + 4.6, z: cz - 0.4, rot: (r() - 0.5) * 0.6, s: 1.1 + r() * 0.3 });
-      sprays.push({ x: WALK_X0 + 0.3, y: CURB + 4.5, z: cz + 0.45, rot: (r() - 0.5) * 0.6, s: 1.0 + r() * 0.3 });
-    }
-  });
-  for (let z = Z1; z > Z0; z -= 9 + r() * 10) {
-    bushes.push({ x: PROM_X1 + 1.2 + r() * 8, y: CURB + 0.55, z, rot: r() * 6.28, s: 0.6 + r() * 0.5 });
-  }
+  // (the flowers on the fronts are the buildings' own now: tools/street/bl_town.py)
   const FL = Q.phone ? 110 : 190;
   many('clump_s', masses, { cast: false, chunk: 50, far: FL });
   many('clump', ups, { cast: false, chunk: 60, far: FL * 1.3 });
@@ -215,7 +182,7 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
   // warm bulbs (the reference: every cafe under its strings of lights)
   {
     const bulbs = [], wire = [], posts = [];
-    const AX = WALK_X0 + 1.72, AY = CURB + 2.9, PX = WALK_X0 + 6.05, PY = CURB + 3.4;
+    const AX = WALK_X0 + 2.35, AY = CURB + 2.7, PX = WALK_X0 + 3.8, PY = CURB + 3.0;
     const line = (a, b, n, s) => {
       const pts = [];
       for (let i = 0; i <= n; i++) {
@@ -279,23 +246,46 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
   const benches = [], bins = [], hyd = [];
   for (let z = Z1 - 18; z > Z0; z -= 32) {
     if (!free(z, 3)) continue;
-    benches.push({ x: STREET_X1 + 3.2, z, rot: -Math.PI / 2 });
-    bins.push({ x: STREET_X1 + 3.2, z: z - 1.8, rot: r() * 6.28 });
-    colliders.push({ x: STREET_X1 + 3.2, z, r: 1.0 });
+    benches.push({ x: PROM_X1 - 1.05, z, rot: -Math.PI / 2 });
+    bins.push({ x: PROM_X1 - 1.0, z: z - 1.9, rot: r() * 6.28 });
+    colliders.push({ x: PROM_X1 - 1.05, z, r: 1.0 });
   }
-  for (let z = Z1 - 40; z > Z0; z -= 70) if (free(z, 8)) hyd.push({ x: STREET_X0 - 0.9, z, rot: r() * 6.28 });
+  for (let z = Z1 - 40; z > Z0; z -= 70) if (free(z, 8)) hyd.push({ x: STREET_X0 - 0.45, z: z + 4, rot: r() * 6.28 });
   many('bench', benches, { chunk: 60, far: FAR, mirror: false, shadowFar: SH });
   many('bin', bins, { chunk: 60, far: FAR, mirror: false, shadowFar: SH });
   many('hydrant', hyd, { chunk: 60, far: FAR, mirror: false, shadowFar: SH });
+  // ---- black iron bollards along the cafes' curb, as in the owner's picture: a turned post, a ball on top, a ring under it
+  {
+    const prof = [[0, 0], [0.085, 0], [0.085, 0.05], [0.065, 0.08], [0.055, 0.5], [0.07, 0.56], [0.07, 0.6], [0.05, 0.63],
+      [0.045, 0.72], [0.065, 0.76], [0.07, 0.8], [0.055, 0.86], [0.02, 0.9], [0, 0.905]].map(([x, y]) => new THREE.Vector2(x, y));
+    const bg = new THREE.LatheGeometry(prof, 14);
+    const bmat = physical({ color: new THREE.Color().setRGB(0.05, 0.05, 0.06, THREE.SRGBColorSpace), rough: 0.35, metal: 0.7, coat: 0.6, env: 1.2, key: 'bollard' });
+    const posts = [];
+    for (let z = Z1 - 3; z > Z0; z -= 2.6) {
+      if (crossAt(z, 7)) continue;
+      if (lampsW.some((p) => Math.abs(p.z - z) < 1.2) || hyd.some((p) => Math.abs(p.z - z) < 1.2)) continue;
+      posts.push(z);
+    }
+    const im = new THREE.InstancedMesh(bg, bmat, posts.length);
+    const mm = new THREE.Matrix4();
+    posts.forEach((z, i) => {
+      im.setMatrixAt(i, mm.makeTranslation(STREET_X0 - 0.3, CURB, z));
+      colliders.push({ x: STREET_X0 - 0.3, z, r: 0.15 });
+    });
+    im.castShadow = true;
+    im.receiveShadow = true;
+    im.layers.enable(MIRROR_LAYER);
+    scene.add(im);
+  }
 
   // ---- the lifeguards' huts down on the sand
   const huts = [];
-  for (let z = Z1 - 30; z > Z0 - 200; z -= 140) huts.push({ x: 82, y: beachHeight(82, z) - 0.1, z, rot: 0 });
+  for (let z = Z1 - 30; z > Z0 - 200; z -= 140) if (Math.abs(z - PIER.z) > 20) huts.push({ x: 40, y: beachHeight(40, z) - 0.1, z, rot: 0 });
   many('hut', huts, { chunk: 1000 });
 
   // ---- the ferris wheel on the sand at the end of the boulevard, turning; its cabins hang down from it
   const WH = 21.0, WR = 17.0;
-  const wheelAt = new THREE.Vector3(80, beachHeight(80, -265) + 0.6, -265);
+  const wheelAt = new THREE.Vector3(PIER.x1 - 34, CURB + 0.6, PIER.z);
   const wheelG = new THREE.Group();
   wheelG.position.copy(wheelAt);
   const spin = new THREE.Group();

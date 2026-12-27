@@ -8,33 +8,46 @@ import { MIRROR_LAYER } from '../render/mirror.js';
 const C = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 const hex = (h) => new THREE.Color(h);
 
-// slots: 0 wall, 1 trim, 2 accent, 3 base, 4 frame, 5 awning A, 6 awning B, 7 metal, 8 neon A, 9 neon B, 10 sign board,
-// 11 glass, 12 roof, 13 door, 14 letters, 15 relief
-const WHITE = C(0.97, 0.95, 0.92);
-function pal(wall, trim, accent, awnA, awnB, neonA, neonB, letters, extra = {}) {
-  return Object.assign({
-    0: wall, 1: trim, 2: accent, 3: C(0.62, 0.55, 0.58), 4: WHITE, 5: awnA, 6: awnB, 7: C(0.9, 0.92, 0.94),
-    8: neonA, 9: neonB, 10: C(0.12, 0.09, 0.16), 11: C(0.2, 0.2, 0.25), 12: C(0.55, 0.52, 0.55), 13: C(0.3, 0.2, 0.18),
-    14: letters, 15: trim,
-  }, extra);
-}
+// slots: 0 wall, 1 trim (the carved stone), 2 accent (shutters), 3 base, 4 window frames, 5 awning, 6 awning's trim, 7 iron,
+// 8 neon A, 9 neon B, 10 fascia board, 11 glass, 12 roof (zinc), 13 the shopfronts' wood, 14 the names' gilt, 15 the stone's
+// joints, 16 the lanterns' glow, 17 leaves, 18 terracotta, 19 the flowers (their picture's own colour)
 const PINK = C(1.0, 0.22, 0.62), CYAN = C(0.2, 0.9, 1.0), LAV = C(0.62, 0.42, 1.0), ORANGE = C(1.0, 0.58, 0.18);
-const MINTN = C(0.3, 1.0, 0.62), GOLD = C(1.0, 0.8, 0.35);
+const GOLD = C(1.0, 0.78, 0.42), WARM = C(1.0, 0.9, 0.72);
+function pal(o) {
+  return {
+    0: o.wall, 1: o.trim, 2: o.shut, 3: o.base || C(0.42, 0.38, 0.37), 4: o.frame, 5: o.awn, 6: o.awn2, 7: C(0.07, 0.07, 0.08),
+    8: o.neonA || PINK, 9: o.neonB || CYAN, 10: o.board, 11: C(0.2, 0.2, 0.25), 12: C(0.4, 0.43, 0.48), 13: o.wood,
+    14: o.letters || GOLD, 15: o.joint || o.wall.clone().multiplyScalar(0.72), 16: C(1.0, 0.68, 0.36), 17: C(0.2, 0.36, 0.16),
+    18: C(0.64, 0.32, 0.22), 19: C(1, 1, 1),
+  };
+}
 export const PALETTES = {
-  // the game's first street (v5/js/world/first.js)
-  sunset: pal(C(0.66, 0.42, 0.46), C(1, 0.95, 0.9), C(0.18, 0.72, 0.72), C(0.66, 0.16, 0.44), C(0.56, 0.12, 0.38), PINK, CYAN, PINK),
-  bay: pal(C(0.4, 0.56, 0.56), C(0.98, 0.96, 0.92), C(0.98, 0.45, 0.55), C(0.42, 0.2, 0.56), C(0.34, 0.15, 0.48), CYAN, PINK, CYAN),
-  tacos: pal(C(0.76, 0.62, 0.42), C(0.98, 0.5, 0.42), C(0.45, 0.32, 0.72), C(0.45, 0.32, 0.72), C(0.36, 0.24, 0.6), ORANGE, LAV, ORANGE),
-  palms: pal(C(0.72, 0.68, 0.7), C(0.66, 0.55, 0.92), C(0.3, 0.75, 0.6), C(0.12, 0.38, 0.44), C(0.09, 0.3, 0.36), PINK, LAV, PINK),
-  neonbar: pal(C(0.7, 0.48, 0.42), C(0.32, 0.72, 0.78), C(0.95, 0.3, 0.4), C(0.6, 0.14, 0.36), C(0.5, 0.1, 0.3), LAV, PINK, LAV),
-  // the rest of the boulevard
-  mint: pal(C(0.46, 0.6, 0.55), WHITE, C(1.0, 0.55, 0.62), C(0.42, 0.2, 0.56), C(0.34, 0.15, 0.48), PINK, MINTN, PINK),
-  lemon: pal(C(0.78, 0.7, 0.48), C(0.36, 0.7, 0.86), C(1.0, 0.55, 0.4), C(0.66, 0.16, 0.44), C(0.56, 0.12, 0.38), CYAN, ORANGE, CYAN),
-  lilac: pal(C(0.58, 0.5, 0.68), WHITE, C(0.3, 0.8, 0.78), C(0.34, 0.16, 0.5), C(0.27, 0.12, 0.42), LAV, CYAN, PINK),
-  coral: pal(C(0.72, 0.46, 0.44), C(1.0, 0.97, 0.92), C(0.2, 0.62, 0.7), C(0.12, 0.38, 0.44), C(0.09, 0.3, 0.36), PINK, GOLD, GOLD),
-  peach: pal(C(0.76, 0.6, 0.5), C(0.95, 0.45, 0.55), C(0.3, 0.7, 0.75), C(0.6, 0.14, 0.36), C(0.5, 0.1, 0.3), ORANGE, PINK, PINK),
-  sky: pal(C(0.5, 0.58, 0.7), WHITE, C(1.0, 0.62, 0.42), C(0.42, 0.2, 0.56), C(0.34, 0.15, 0.48), CYAN, ORANGE, ORANGE),
+  cream: pal({ wall: C(0.8, 0.71, 0.6), trim: C(0.9, 0.84, 0.75), shut: C(0.22, 0.34, 0.3), frame: C(0.93, 0.91, 0.86),
+    awn: C(0.45, 0.08, 0.24), awn2: C(0.92, 0.78, 0.62), board: C(0.08, 0.16, 0.13), wood: C(0.13, 0.22, 0.17) }),
+  ochre: pal({ wall: C(0.8, 0.57, 0.33), trim: C(0.93, 0.87, 0.75), shut: C(0.14, 0.33, 0.36), frame: C(0.95, 0.93, 0.9),
+    awn: C(0.36, 0.1, 0.33), awn2: C(0.96, 0.84, 0.66), board: C(0.28, 0.1, 0.08), wood: C(0.3, 0.15, 0.09), neonA: ORANGE }),
+  brick: pal({ wall: C(0.56, 0.27, 0.2), trim: C(0.86, 0.81, 0.74), shut: C(0.2, 0.22, 0.25), frame: C(0.09, 0.09, 0.1),
+    awn: C(0.1, 0.27, 0.3), awn2: C(0.9, 0.84, 0.72), board: C(0.05, 0.05, 0.06), wood: C(0.07, 0.07, 0.08), joint: C(0.42, 0.19, 0.15), neonA: LAV }),
+  rose: pal({ wall: C(0.78, 0.52, 0.52), trim: C(0.95, 0.9, 0.85), shut: C(0.3, 0.42, 0.5), frame: C(0.96, 0.95, 0.92),
+    awn: C(0.52, 0.11, 0.32), awn2: C(0.98, 0.86, 0.84), board: C(0.16, 0.1, 0.2), wood: C(0.2, 0.13, 0.24), letters: WARM }),
+  terra: pal({ wall: C(0.7, 0.4, 0.3), trim: C(0.92, 0.85, 0.72), shut: C(0.2, 0.32, 0.2), frame: C(0.94, 0.9, 0.82),
+    awn: C(0.4, 0.07, 0.26), awn2: C(0.96, 0.72, 0.84), board: C(0.22, 0.1, 0.07), wood: C(0.24, 0.12, 0.08) }),
+  stone: pal({ wall: C(0.64, 0.58, 0.53), trim: C(0.82, 0.78, 0.71), shut: C(0.28, 0.2, 0.18), frame: C(0.13, 0.1, 0.09),
+    awn: C(0.42, 0.1, 0.38), awn2: C(0.95, 0.62, 0.84), board: C(0.08, 0.06, 0.06), wood: C(0.15, 0.09, 0.07) }),
+  grey: pal({ wall: C(0.6, 0.6, 0.63), trim: C(0.85, 0.85, 0.85), shut: C(0.17, 0.23, 0.32), frame: C(0.92, 0.92, 0.92),
+    awn: C(0.1, 0.17, 0.32), awn2: C(0.86, 0.8, 0.7), board: C(0.09, 0.11, 0.18), wood: C(0.1, 0.12, 0.18), neonA: CYAN, neonB: PINK }),
 };
+PALETTES.mint = PALETTES.cream;
+
+// the flowers' own light: the bracts glow magenta in the dusk, the sun through them
+const LEAF_GLOW = /* glsl */ `
+{
+  vec3 Vd = normalize(vWPos - cameraPosition);
+  float bk = pow(clamp(dot(Vd, uSunDir), 0.0, 1.0), 3.0);
+  outgoingLight += diffuseColor.rgb * uSunCol * bk * 0.5;
+  outgoingLight += diffuseColor.rgb * vec3(0.1, 0.035, 0.09);
+}
+`;
 
 let MATS = null;
 function mats(tex) {
@@ -51,10 +64,19 @@ function mats(tex) {
     fabric: paint({ vcol: true, ao: true, rough: 0.92, side: THREE.DoubleSide, key: 'kit-fabric' }),
     glass: physical({
       color: C(0.05, 0.05, 0.07), rough: 0.05, ao: true, emissive: new THREE.Color(1, 1, 1), emissiveMap: win,
-      emissiveK: 1.25, env: 1.0, room: true, key: 'kit-glass',
+      emissiveK: 1.35, env: 0.16, room: true, key: 'kit-glass',
     }),
     neon: neonMat(),
+    petal: null,
   };
+  const bou = tex.bougainW;
+  if (bou) {
+    bou.colorSpace = THREE.SRGBColorSpace;
+    bou.flipY = false;
+    bou.anisotropy = 4;
+    bou.needsUpdate = true;
+    MATS.petal = paint({ vcol: true, ao: true, map: bou, color: new THREE.Color(1.0, 0.8, 1.15), alphaTest: 0.42, side: THREE.DoubleSide, rough: 0.72, finalCode: LEAF_GLOW, key: 'kit-petal' });
+  }
   return MATS;
 }
 

@@ -1,9 +1,9 @@
-// The street's painted things (the pictures from tools/street/paint_signs.py): murals on the blank walls the tall hotels show
-// over their lower neighbours, billboards over the park, the green sign across the road, the cafes' chalkboards on the sidewalk.
+// The street's painted things (the pictures from tools/street/paint_signs.py): murals on the blank walls the tall buildings show
+// over their lower neighbours, billboards on the beach, the green sign across the road, the cafes' chalkboards on the sidewalk.
 import * as THREE from 'three';
 import { paint } from '../render/mats.js';
 import { MIRROR_LAYER } from '../render/mirror.js';
-import { CURB, STREET_X0, STREET_X1, WALK_X0 } from './layout.js';
+import { CURB, STREET_X0, STREET_X1, WALK_X0, beachHeight } from './layout.js';
 
 const C = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 
@@ -25,26 +25,40 @@ export function buildSigns(scene, tex, lots, colliders, Q) {
 
   // ---- murals: where a hotel stands taller than the one beside it, on the blank part of its side wall above the other's roof
   // (its two windows near the front kept clear)
-  const D = 18;
+  const D = 14;
+  const muralMat = (t) => paint({ map: t, rough: 0.82, emissive: C(1, 1, 1), emissiveK: 0.3, emissiveMap: t, key: 'sg-mural' });
+  // ---- a picture painted on a house's front, as in the owner's picture over the cafes (the eye): its floors there left blank
+  // for it (tools/street/bl_town.py, the lot's mural)
   let mi = 0;
+  for (const A of lots) {
+    if (!A.mural || !mural.length) continue;
+    const t = mural[mi++ % mural.length];
+    const { za, zb, y0, y1 } = A.mural;
+    const s = Math.min((zb - za) / t.image.width, (y1 - y0) / t.image.height);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(t.image.width * s, t.image.height * s), muralMat(t));
+    m.position.set(WALK_X0 + 0.03, CURB + (y0 + y1) / 2, (za + zb) / 2);
+    m.rotation.y = Math.PI / 2;
+    m.receiveShadow = true;
+    m.layers.enable(MIRROR_LAYER);
+    group.add(m);
+  }
   const sorted = lots.slice().sort((a, b) => b.z1 - a.z1);
   for (let i = 0; i + 1 < sorted.length && mural.length; i++) {
     const A = sorted[i], B = sorted[i + 1];
     if (Math.abs(A.z0 - B.z1) > 0.5) continue;
     let face = 0, low = 0, high = 0, z = A.z0;
-    if (A.H > B.H + 5) { face = -1; low = B.H; high = A.H; }
-    else if (B.H > A.H + 5) { face = 1; low = A.H; high = B.H; }
+    const hA = A.Hwall || A.H, hB = B.Hwall || B.H;
+    if (hA > hB + 5) { face = -1; low = B.H; high = hA; }
+    else if (hB > hA + 5) { face = 1; low = A.H; high = hB; }
     else continue;
     const t = mural[mi++ % mural.length];
     const aw = t.image.width, ah = t.image.height;
-    const x0 = WALK_X0 - D + 1.0, x1 = WALK_X0 - 7.4;
+    const x0 = WALK_X0 - D + 0.8, x1 = WALK_X0 - 0.9;
     const y0 = CURB + low + 0.9, y1 = CURB + high - 1.3;
     const s = Math.min((x1 - x0) / aw, (y1 - y0) / ah);
     const w = aw * s, h = ah * s;
     if (h < 3) continue;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), paint({
-      map: t, rough: 0.82, emissive: C(1, 1, 1), emissiveK: 0.3, emissiveMap: t, key: 'sg-mural',
-    }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), muralMat(t));
     m.position.set((x0 + x1) / 2, (y0 + y1) / 2, z + face * 0.07);
     if (face < 0) m.rotation.y = Math.PI;
     m.receiveShadow = true;
@@ -52,7 +66,7 @@ export function buildSigns(scene, tex, lots, colliders, Q) {
     group.add(m);
   }
 
-  // ---- billboards over the park, turned toward the street: on two legs, a walkway under, three lamps over
+  // ---- billboards on the beach, turned toward the street: on two legs, a walkway under, three lamps over
   const bbTex = prep(tex.billboard);
   if (bbTex) {
     // (lit by its own lamps: the picture glows)
@@ -64,9 +78,9 @@ export function buildSigns(scene, tex, lots, colliders, Q) {
     const walkG = new THREE.BoxGeometry(W, 0.12, 1.1);
     const armG = new THREE.BoxGeometry(0.08, 0.08, 1.3);
     const headG = new THREE.BoxGeometry(0.6, 0.18, 0.3);
-    for (const [x, z, yaw] of [[30, -64, -0.42], [33, -318, -0.4], [31, -196, Math.PI + 0.42]]) {
+    for (const [x, z, yaw] of [[23, -78, -0.42], [25, -318, -0.4], [24, -226, Math.PI + 0.42]]) {
       const g = new THREE.Group();
-      g.position.set(x, CURB, z);
+      g.position.set(x, beachHeight(x, z), z);
       g.rotation.y = yaw;
       for (const lx of [-W * 0.3, W * 0.3]) {
         const leg = new THREE.Mesh(legG, steel);
@@ -127,8 +141,9 @@ export function buildSigns(scene, tex, lots, colliders, Q) {
       d.rotation.z = ((Math.round(x / 1.2) % 2) ? 1 : -1) * 0.64;
       g.add(d);
     }
-    const PW = 7.0, PH = PW * 384 / 1024;
-    for (const [x, face] of [[8.6, 1], [1.4, -1]]) {
+    const PW = 6.6, PH = PW * 384 / 1024;
+    const cx = (STREET_X0 + STREET_X1) / 2;
+    for (const [x, face] of [[cx, 1], [cx, -1]]) {
       const p = new THREE.Mesh(new THREE.PlaneGeometry(PW, PH), signMat);
       p.position.set(x, CURB + 7.45, z + face * 0.2);
       if (face < 0) p.rotation.y = Math.PI;
@@ -152,7 +167,7 @@ export function buildSigns(scene, tex, lots, colliders, Q) {
       if (!lot.cafe) return;
       for (const s of lot.shops || []) {
         if (s.lobby) continue;
-        list.push({ x: WALK_X0 + 6.9, z: Math.max(s.za, s.zb) - 0.7 });
+        list.push({ x: WALK_X0 + 3.9, z: Math.max(s.za, s.zb) - 0.5 });
       }
     });
     const n = list.length * 2;

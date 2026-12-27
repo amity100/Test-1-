@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { paint, physical } from '../render/mats.js';
 import { MIRROR_LAYER } from '../render/mirror.js';
 import { decode, neonMat } from './kit.js';
-import { Z0, Z1, crossAt } from './layout.js';
+import { Z0, Z1, crossAt, LANE_N, LANE_S, PARK_X } from './layout.js';
 
 const C = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 // paint, stripe, second stripe (or lower body), trim, glass, chrome, head and tail lights, grille, seams, seats, dashboard,
@@ -26,7 +26,30 @@ const JOBS = {
     [C(1.0, 0.86, 0.5), WHITE, C(0.98, 0.95, 0.86)]],
   conv: [[C(0.86, 0.1, 0.18), WHITE, WHITE], [C(0.2, 0.78, 0.76), WHITE, WHITE, C(0.97, 0.95, 0.9)],
     [C(1.0, 0.62, 0.72), WHITE, WHITE, C(0.97, 0.95, 0.9)], [C(0.98, 0.96, 0.9), WHITE, WHITE, C(0.8, 0.16, 0.2)]],
+  // (the supercar of the owner's picture: deep magenta under its graffiti, the wing black, its end plates pink)
+  hyper: [[C(0.5, 0.08, 0.46), C(0.1, 0.07, 0.12), C(1.0, 0.3, 0.66), C(0.15, 0.12, 0.14)]],
 };
+
+// the graffiti sprayed over the supercar (tex/livery.webp, tools/street/paint_livery.py): the top half of the picture laid along
+// its sides, the bottom half over its top, in the car's own space - so it rides with the car
+const GFX_VERT_HEAD = 'varying vec3 vLoc;\nvarying vec3 vLocN;\n';
+const GFX_VERT = 'vLoc = position;\nvLocN = normal;\n';
+const GFX_FRAG_HEAD = 'varying vec3 vLoc;\nvarying vec3 vLocN;\nuniform sampler2D uLivery;\nvec3 gfxGlow = vec3(0.0);\n';
+const GFX_COLOR = `
+{
+  vec3 ln = normalize(vLocN);
+  vec3 an = abs(ln);
+  float u = vLoc.z / 4.6 + 0.5;
+  vec4 ls = texture2D(uLivery, vec2(ln.x > 0.0 ? u : 1.0 - u, 0.5 + clamp(vLoc.y / 1.3, 0.0, 1.0) * 0.5));
+  vec4 lt = texture2D(uLivery, vec2(u, clamp(0.5 + vLoc.x / 2.3, 0.0, 1.0) * 0.5));
+  float wS = an.x * an.x, wT = an.y * an.y + an.z * an.z * 0.5;
+  vec4 l = (ls * wS + lt * wT) / max(wS + wT, 1e-4);
+  diffuseColor.rgb = mix(diffuseColor.rgb, l.rgb * l.rgb, l.a);
+  // (sprayed paint as the picture has it: bright even where the sun is behind the car)
+  gfxGlow = diffuseColor.rgb * mix(0.12, 0.3, l.a);
+}
+`;
+const GFX_FINAL = 'outgoingLight += gfxGlow;\n';
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -36,7 +59,7 @@ function rng(seed) {
   };
 }
 
-export function buildCars(scene, gltf, meta, colliders, Q) {
+export function buildCars(scene, gltf, meta, colliders, Q, tex = {}) {
   if (!gltf || !meta) return { update() {} };
   const M = {
     carpaint: physical({ vcol: true, ao: true, rough: 0.3, coat: 1.0, coatRough: 0.035, env: 1.15, key: 'car-paint' }),
@@ -48,6 +71,16 @@ export function buildCars(scene, gltf, meta, colliders, Q) {
     paint: paint({ vcol: true, ao: true, rough: 0.6, brush: false, key: 'car-plain' }),
     neon: neonMat(2.4),
   };
+  if (tex.livery) {
+    tex.livery.colorSpace = THREE.NoColorSpace;
+    tex.livery.anisotropy = 8;
+    M.gfx = physical({
+      vcol: true, ao: true, rough: 0.28, coat: 1.0, coatRough: 0.03, env: 1.15, key: 'car-gfx',
+      uniforms: { uLivery: { value: tex.livery } }, vertHead: GFX_VERT_HEAD, vertCode: GFX_VERT, fragHead: GFX_FRAG_HEAD, colorCode: GFX_COLOR,
+      finalCode: GFX_FINAL,
+    });
+  }
+  const matOf = (model, name) => (model === 'hyper' && name === 'carpaint' && M.gfx) || M[name] || M.paint;
   // each model's parts (one per material), as Blender made them
   const src = {};
   gltf.scene.traverse((o) => {
@@ -66,7 +99,7 @@ export function buildCars(scene, gltf, meta, colliders, Q) {
       const g = p.geo.clone();
       decode(g, () => pal);
       g.computeBoundingSphere();
-      return { geo: g, mat: M[p.mat] || M.paint, name: p.mat };
+      return { geo: g, mat: matOf(model, p.mat), name: p.mat };
     });
     const wheel = (src[model + '_wheel'] || []).map((p) => {
       const g = p.geo.clone();
@@ -81,11 +114,13 @@ export function buildCars(scene, gltf, meta, colliders, Q) {
   const r = rng(4242);
   const models = ['gt', 'sedan', 'sedan', 'conv', 'gt', 'sedan', 'conv'];
 
-  // ---- parked: in the stalls (a tick every 6.5 m), both curbs, about half of them taken
+  // ---- parked: in the stalls of the parking lane by the promenade (a tick every 6.5 m), about half of them taken
   const parked = [];
-  for (const side of [{ x: -1.55, rot: Math.PI }, { x: 11.55, rot: 0 }]) {
+  for (const side of [{ x: PARK_X, rot: 0 }]) {
     for (let k = Math.floor(Z0 / 6.5); k < Math.ceil(Z1 / 6.5); k++) {
       const z = k * 6.5 + 3.25;
+      // (the two stalls ahead of where the walker starts: the supercar's)
+      if (k === -1 || k === 0) { r(); continue; }
       if (crossAt(z, 9) || r() < 0.52) continue;
       const model = models[Math.floor(r() * models.length)];
       const j = Math.floor(r() * JOBS[model].length);
@@ -209,12 +244,12 @@ export function buildCars(scene, gltf, meta, colliders, Q) {
     }
   }
 
-  // ---- driving: two lanes each way, a few cars, round and round the length of the street
-  const LANES = [{ x: 6.6, dir: -1 }, { x: 9.2, dir: -1 }, { x: 3.4, dir: 1 }, { x: 0.9, dir: 1 }];
+  // ---- driving: a lane each way, a few cars, round and round the length of the street
+  const LANES = [{ x: LANE_S, dir: -1 }, { x: LANE_N, dir: 1 }];
   const movers = [];
-  const plan = [['gt', 0, 0, 30], ['sedan', 1, 2, -160], ['conv', 0, 1, -60], ['gt', 2, 3, -300], ['sedan', 3, 0, -380], ['conv', 1, 2, 80]];
-  for (const [model, j, lane, z] of plan) {
-    const P = parts(model, j, true);
+  const plan = [['gt', 0, 0, -40], ['sedan', 1, 1, -160], ['conv', 0, 0, -110], ['gt', 2, 1, -300], ['sedan', 3, 0, -380], ['conv', 1, 1, 80]];
+  function carGroup(model, j, lit) {
+    const P = parts(model, j, lit);
     const md = meta[model];
     const g = new THREE.Group();
     for (const part of P.body) {
@@ -244,6 +279,18 @@ export function buildCars(scene, gltf, meta, colliders, Q) {
         wheels.push({ turn, s });
       }
     }
+    return { g, wheels, md };
+  }
+  // ---- the supercar of the owner's picture, in the stalls just ahead of where the walker starts, its tail to him
+  if (src.hyper && meta.hyper) {
+    const { g } = carGroup('hyper', 0, true);
+    g.position.set(PARK_X + 0.05, 0, -4.5);
+    g.rotation.y = 0.02;
+    scene.add(g);
+    for (const d of [-1.2, 0, 1.2]) colliders.push({ x: PARK_X + 0.05, z: -4.5 + d, r: 0.9 });
+  }
+  for (const [model, j, lane, z] of plan) {
+    const { g, wheels, md } = carGroup(model, j, true);
     const L = LANES[lane];
     g.position.set(L.x, 0, z);
     g.rotation.y = L.dir < 0 ? 0 : Math.PI;
