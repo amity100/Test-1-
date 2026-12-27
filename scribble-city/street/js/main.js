@@ -57,10 +57,10 @@ let post = null;
 const texNames = {
   asphalt: 'tex/asphalt.jpg', asphaltN: 'tex/asphalt_n.jpg', walk: 'tex/walk.jpg', walkN: 'tex/walk_n.jpg',
   prom: 'tex/prom.jpg', promN: 'tex/prom_n.jpg', grass: 'tex/grass.jpg', sand: 'tex/sand.jpg', sandN: 'tex/sand_n.jpg',
-  waterN: 'tex/water_n.jpg', puddles: 'tex/puddles.png', brush: 'tex/brush.png', windows: 'tex/windows.jpg', sky: Q.sky,
+  waterN: 'tex/water_n.jpg', puddles: 'tex/puddles.png', brush: 'tex/brush.png', windows: 'tex/windows.jpg', sky: Q.sky, skyEnv: 'tex/sky_env.webp',
   frond: 'tex/frond.webp', bougain: 'tex/bougain.webp',
 };
-const modelNames = (qs.get('models') || 'street,palms,props,cars,hero').split(',').filter(Boolean);
+const modelNames = (qs.get('models') || 'street,palms,props,cars,hero,crowd').split(',').filter(Boolean);
 const total = Object.keys(texNames).length + modelNames.length + 3;
 let done = 0;
 const tick = (label) => setBar(++done / total, label);
@@ -122,7 +122,7 @@ async function boot() {
   sky.layers.enable(MIRROR_LAYER);
   scene.add(sky);
   tick('מדליקים את השקיעה…');
-  scene.environment = makeEnv(renderer, tex.sky);
+  scene.environment = makeEnv(renderer, tex.skyEnv);
   scene.environmentIntensity = LOOK.envK;
   // the sun, and the one shadow it casts, following the walker
   sun = new THREE.DirectionalLight(LOOK.sun, LOOK.sunK);

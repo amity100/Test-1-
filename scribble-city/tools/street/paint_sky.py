@@ -1,270 +1,234 @@
-# The street trial's sky (scribble-city/street): an evening sky painted stroke by stroke - violet at the top going to magenta, coral
-# and gold at the horizon where the sun sets at the end of the boulevard, swirls above, banks of cloud low down lit on their edges.
-# Written to an equirectangular picture as three.js reads one (top row the zenith; u = atan2(z, x) / 2pi + 0.5, so the boulevard's
-# far end, -z, is a quarter of the way across). All of it made here, by this script: nothing taken from elsewhere.
-#   python paint_sky.py <out.webp> [width]
-import sys, math
+# The street trial's sky (scribble-city/street): an evening sky painted stroke by stroke, as in the owner's reference picture -
+# bold strokes that swirl, pink beside blue beside gold, deep blue overhead, magenta and rose lower down, and the sun setting at the
+# end of the boulevard with the strokes going round it in gold. Written to an equirectangular picture as three.js reads one (top
+# row the zenith; u = atan2(z, x) / 2pi + 0.5, so the boulevard's far end, -z, is a quarter of the way across). Only the half above
+# the horizon is kept at full size (rows from the zenith down to the horizon: street/js/render/sky.js reads it so) - the strokes
+# twice as sharp for the same memory; the light from every side gets its own small whole picture. All of it made here, by this
+# script: nothing taken from elsewhere.
+#   python paint_sky.py <out dir> [width] [preview.png]
+#     writes sky.webp (width x width/4), sky_2k.webp (half that), sky_env.webp (1024 x 512, the whole sphere)
+import sys, os, math
 import numpy as np
 import cv2
+from PIL import Image
 
-out = sys.argv[1]
-W = int(sys.argv[2]) if len(sys.argv) > 2 else 4096
+outdir = sys.argv[1]
+W = int(sys.argv[2]) if len(sys.argv) > 2 else 8192
 H = W // 2
-rng = np.random.default_rng(7)
+S = W / 4096
+# (the canvas: the sky from the zenith to a little under the horizon; the fields the strokes follow, at most 4096 across)
+HC = int(H * 0.53)
+FS = max(1, W // 4096)
+FW, FH = W // FS, HC // FS
+rng = np.random.default_rng(23)
 
-# the sun: just over the horizon, down the boulevard and a little to the sea's side (render: SUN in street/js/sky.js)
+# the sun: just over the horizon, down the boulevard and a little to the sea's side (render: SUN_DIR in street/js/render/look.js)
 SUN = np.array([0.13, 0.065, -1.0]); SUN /= np.linalg.norm(SUN)
+SUN_AZ = math.atan2(SUN[2], SUN[0])
+SUN_EL = math.asin(SUN[1])
 
-def lin(c):
-    return np.array(c, np.float32)
+# the painter's colours, from the night overhead to the sun itself (sRGB)
+STOPS = [
+    (0.00, (22, 22, 84)), (0.12, (36, 46, 138)), (0.24, (70, 60, 168)), (0.36, (122, 62, 178)), (0.48, (176, 66, 176)),
+    (0.58, (222, 76, 160)), (0.67, (244, 116, 168)), (0.75, (250, 142, 126)), (0.82, (252, 150, 82)), (0.89, (255, 186, 84)),
+    (0.95, (255, 222, 120)), (1.00, (255, 246, 206)),
+]
+ST_T = np.array([s[0] for s in STOPS], np.float32)
+ST_C = np.array([s[1] for s in STOPS], np.float32)
 
-ZEN = lin([0.16, 0.12, 0.42])
-HIGH = lin([0.42, 0.22, 0.66])
-MID = lin([0.95, 0.4, 0.62])
-LOW = lin([1.0, 0.55, 0.42])
-HOR = lin([1.0, 0.74, 0.4])
-GOLD = lin([1.0, 0.9, 0.58])
-BACK = lin([0.66, 0.34, 0.7])
+def pal(t):
+    t = np.clip(np.asarray(t, np.float32), 0, 1)
+    return np.stack([np.interp(t, ST_T, ST_C[:, k]) for k in range(3)], -1)
 
-ys, xs = np.mgrid[0:H, 0:W].astype(np.float32)
-u = (xs + 0.5) / W
-v = 1.0 - (ys + 0.5) / H           # 1 at the top
-el = (v - 0.5) * math.pi            # elevation, radians
-az = (u - 0.5) * 2 * math.pi        # atan2(z, x)
+# ---- where every pixel of the fields looks
+ys, xs = np.mgrid[0:FH, 0:FW].astype(np.float32)
+el = (0.5 - (ys * FS + 0.5) / H) * math.pi
+az = ((xs * FS + 0.5) / W - 0.5) * 2 * math.pi
 dx = np.cos(el) * np.cos(az); dz = np.cos(el) * np.sin(az); dy = np.sin(el)
-cosSun = dx * SUN[0] + dy * SUN[1] + dz * SUN[2]
-# how much the sun's side of the sky this is (1 facing it, 0 behind)
-side = np.clip(np.cos(az - math.atan2(SUN[2], SUN[0])) * 0.5 + 0.5, 0, 1) ** 1.6
-e = np.clip(el / (math.pi / 2), 0, 1)
+cosSun = np.clip(dx * SUN[0] + dy * SUN[1] + dz * SUN[2], -1, 1)
+ang = np.arccos(cosSun)
+# (the angle round the sky from the sun's side, -pi..pi)
+daz = (az - SUN_AZ + math.pi) % (2 * math.pi) - math.pi
+# a plane laid over the sky round the sun: X along the horizon, Y up (radians); far round the back it is only an index
+PX = daz * np.cos(el)
+PY = el
 
-def ramp(t, stops):
-    t = np.clip(t, 0, 1)
-    res = np.zeros(t.shape + (3,), np.float32)
-    for i in range(len(stops) - 1):
-        a, ca = stops[i]; b, cb = stops[i + 1]
-        m = (t >= a) & (t <= b)
-        k = ((t - a) / (b - a))[..., None]
-        res = np.where(m[..., None], ca * (1 - k) + cb * k, res)
-    return res
-
-# the ground of the painting: the gradient the strokes are laid over (and take their colours from)
-t = e ** 0.75
-front = ramp(t, [(0, HOR), (0.2, LOW), (0.46, MID), (0.76, HIGH), (1, ZEN)])
-behind = ramp(t, [(0, lin([0.98, 0.56, 0.6])), (0.2, lin([0.84, 0.4, 0.66])), (0.5, BACK), (1, ZEN)])
-base = front * side[..., None] + behind * (1 - side[..., None])
-glow = np.clip((cosSun - 0.35) / 0.65, 0, 1) ** 2.0
-base = base * (1 - glow[..., None] * 0.7) + GOLD * glow[..., None] * 0.7
-# ---- the clouds: a layer of them overhead, seen from below. Each direction meets the layer at p = (x, z) / (y + 0.05): clouds far
-# off crowd toward the horizon, flattened, as they do. Their shapes from noise on that plane; the edges that face the sun lit
-# gold and rose, the rest violet in shade
-def noise_tex(seed, n=512):
-    # (blurred as a tile: three by three, the middle kept; then a border of one wrapped round, for the lookups at its edge)
+def tile_noise(seed, n=256, blur=1.0):
     g = np.random.default_rng(seed).random((n, n)).astype(np.float32)
-    big = cv2.GaussianBlur(np.tile(g, (3, 3)), (0, 0), 1.2)[n:2 * n, n:2 * n]
+    big = cv2.GaussianBlur(np.tile(g, (3, 3)), (0, 0), blur)[n:2 * n, n:2 * n]
+    big = (big - big.mean()) / (big.std() + 1e-6)
     return np.pad(big, 1, mode='wrap')
 
-NT = [noise_tex(100 + k) for k in range(6)]
+NT = [tile_noise(300 + k) for k in range(5)]
 
-def fbm(px, pz, octaves=5, stretch=1.0):
-    acc = np.zeros(px.shape, np.float32)
-    amp, tot = 1.0, 0.0
+def fbm(u, v, octaves=4):
+    # (u, v in tiles: the noise repeats every 1; sampled with wrap)
+    acc = np.zeros(u.shape, np.float32); amp = 1.0; tot = 0.0
     for k in range(octaves):
         f = 2.0 ** k
-        mx = ((px * f * stretch) % 512 + 1).astype(np.float32)
-        mz = ((pz * f) % 512 + 1).astype(np.float32)
-        acc += cv2.remap(NT[k], mx, mz, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE) * amp
-        tot += amp
-        amp *= 0.52
+        mx = ((u * f * 256) % 256 + 1).astype(np.float32)
+        my = ((v * f * 256) % 256 + 1).astype(np.float32)
+        acc += cv2.remap(NT[k], mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP) * amp
+        tot += amp; amp *= 0.5
     return acc / tot
 
-up = np.maximum(dy, 0.0)
-cpx = dx / (up + 0.05) * 4.0 + 40.0
-cpz = dz / (up + 0.05) * 4.0 + 70.0
-n1 = fbm(cpx, cpz)
-dens = np.clip((n1 - 0.47) / 0.11, 0, 1) ** 1.2
-# (fewer straight overhead; none right at the horizon, where they melt into the glow)
-dens *= np.clip((e - 0.012) / 0.05, 0, 1) * (1 - np.clip((e - 0.55) / 0.35, 0, 1) * 0.85)
-# high streaks of cirrus, drawn out along one way
-n2 = fbm(cpx * 0.5 + 300.0, cpz * 0.5, 4, stretch=0.18)
-streak = np.clip((n2 - 0.55) / 0.1, 0, 1) * np.clip((e - 0.15) / 0.2, 0, 1) * 0.55
-# the lit edges: where the cloud thins toward the sun
-sunAz = math.atan2(SUN[2], SUN[0])
-sx, sz = math.cos(sunAz) * 0.35, math.sin(sunAz) * 0.35
-n1s = fbm(cpx + sx, cpz + sz)
-dens_s = np.clip((n1s - 0.47) / 0.11, 0, 1) ** 1.2
-edge = np.clip((dens - dens_s) * 2.2 + 0.15, 0, 1)
-near = np.clip((cosSun + 0.2) / 1.2, 0, 1) ** 2
-shade = lin([0.46, 0.24, 0.58]) * (0.85 + 0.15 * (1 - e[..., None]))
-litFar = lin([1.0, 0.5, 0.66])
-litNear = lin([1.0, 0.72, 0.42])
-lit = litFar * (1 - near[..., None]) + litNear * near[..., None]
-rimc = lin([1.0, 0.93, 0.72])
-cl = shade * (1 - edge[..., None]) + lit * edge[..., None]
-cl = cl + (rimc - cl) * (np.clip(edge - 0.6, 0, 1) / 0.4 * near)[..., None] * 0.8
-base = base * (1 - dens[..., None] * 0.92) + cl * dens[..., None] * 0.92
-sc_ = lin([1.0, 0.7, 0.8]) * (1 - near[..., None]) + lin([1.0, 0.85, 0.6]) * near[..., None]
-base = base * (1 - streak[..., None]) + (base * 0.5 + sc_ * 0.5) * streak[..., None]
-DENS = dens
-if len(sys.argv) > 3:
-    print('n1', float(n1.min()), float(n1.mean()), float(n1.max()), 'dens>0.5', float((dens > 0.5).mean()), 'edge', float(edge.mean()))
+# ---- the colour each place of the sky is painted in: an index into the colours above
+e = np.clip(el / (math.pi / 2), 0, 1)
+front = np.cos(daz) * 0.5 + 0.5
+T = 0.65 - 0.66 * e ** 0.62 + 0.05 * (front - 0.5)
+T += 0.34 * np.exp(-(ang / 0.065) ** 2) + 0.12 * np.exp(-(ang / 0.2) ** 2) + 0.05 * np.exp(-(ang / 0.7) ** 2)
+# masses of colour, as the painter blocks them in: a rose bank here, a violet one there (fewer right by the sun)
+mass = fbm((az / (2 * math.pi)) * 3.0, e * 1.1 + 0.3, 3)
+T += 0.1 * mass * (1 - np.exp(-(ang / 0.14) ** 2)) * (0.4 + 0.6 * np.clip(1 - e * 1.2, 0, 1))
+T = np.clip(T, 0, 1).astype(np.float32)
 
-# below the horizon (only ever seen in a mirror): the same, deeper
-below = el < 0
-mirror = np.flip(base, axis=0)
-base = np.where(below[..., None], mirror * 0.55 + lin([0.2, 0.08, 0.2]) * 0.2, base)
+# ---- the way the strokes go: level by the horizon, round in swirls higher up, round the sun in rings
+vx = np.ones_like(PX) * 0.8
+vy = np.zeros_like(PX)
+# (the level strokes of the horizon)
+lev = 1.2 * np.exp(-(PY / 0.07) ** 2)
+vx += lev
+# a gentle wave over the whole sky
+wv = 0.35 * np.sin(PX * 5.0 + PY * 3.0) + 0.2 * np.sin(PX * 11.0 - PY * 7.0)
+vy += wv * np.clip(PY / 0.1, 0, 1)
+# the swirls: a few where the eye looks, down the boulevard, and more round the rest of the sky
+VORT = [(-0.48, 0.34, 0.15, 1), (0.36, 0.42, 0.17, -1), (-0.06, 0.55, 0.13, 1), (0.78, 0.24, 0.13, 1), (-0.9, 0.2, 0.14, -1),
+        (0.12, 0.26, 0.09, -1), (-0.25, 0.18, 0.08, 1), (0.6, 0.6, 0.15, 1), (-0.7, 0.62, 0.16, 1)]
+for i in range(16):
+    VORT.append((rng.uniform(-math.pi, math.pi), rng.uniform(0.25, 1.1), rng.uniform(0.12, 0.24), 1 if rng.random() < 0.5 else -1))
+for cx, cy, R, sense in VORT:
+    rx = PX - cx * np.cos(PY) / max(0.2, math.cos(cy)); ry = PY - cy
+    r = np.sqrt(rx * rx + ry * ry) + 1e-6
+    # (a spiral, not rings: a little outward with the turning; and the turning weaker right at the heart)
+    w = 2.6 * np.exp(-(r / R) ** 2) * (0.35 + 0.65 * np.clip(r / (R * 0.45), 0, 1))
+    vx += (-ry / r * sense + rx / r * 0.4) * w
+    vy += (rx / r * sense + ry / r * 0.4) * w
+# the rings round the sun
+rx = PX; ry = PY - SUN_EL
+r = np.sqrt(rx * rx + ry * ry) + 1e-6
+w = 2.0 * np.exp(-(r / 0.13) ** 2)
+vx += -ry / r * w
+vy += rx / r * w
+# (and a little turbulence)
+n1 = fbm(az / (2 * math.pi) * 6.0, e * 3.0, 3)
+gy_, gx_ = np.gradient(cv2.GaussianBlur(n1, (0, 0), 6 * S / FS))
+cn = np.sqrt(gx_ ** 2 + gy_ ** 2) + 1e-6
+vx += gy_ / cn * 0.35
+vy += -gx_ / cn * 0.35
+# (the image's y runs down; the strokes' angle is measured up from the right)
+FLOW = np.arctan2(vy, vx).astype(np.float32)
 
-canvas = (np.clip(base, 0, 1) * 255).astype(np.uint8)
-if len(sys.argv) > 3:
-    from PIL import Image as _I
-    _I.fromarray(canvas).resize((1024, 512)).save(sys.argv[3])
-canvas = cv2.cvtColor(canvas, cv2.COLOR_RGB2BGR)
-baseB = canvas.copy()
+# ---- the ground the strokes are laid over
+canvas = pal(T + 0.03 * fbm(az / (2 * math.pi) * 24, e * 12, 2)).astype(np.float32)
+if FS > 1:
+    canvas = cv2.resize(canvas, (W, HC), interpolation=cv2.INTER_LINEAR)
+canvas = cv2.GaussianBlur(canvas, (0, 0), 2.0 * S).astype(np.float32)
 
-# the flow the strokes follow: level near the horizon, gently waving higher up, and round the clouds along their outlines
-Dsm = cv2.GaussianBlur(DENS, (0, 0), 6)
-gy, gx = np.gradient(Dsm)
-gmag = np.sqrt(gx * gx + gy * gy)
-# (the outline's way: across the gradient; turned so it never runs against the level flow)
-ox, oy = -gy, gx
-flip = np.where(ox < 0, -1.0, 1.0)
-ox, oy = ox * flip, oy * flip
-wk = np.clip(gmag / 0.01, 0, 1) * 0.6
-FLOWA = np.arctan2(-oy * wk, (1 - wk) + ox * wk).astype(np.float32)
-
-def flow(pu, pe):
-    a = 0.1 * math.sin(pu * 2 * math.pi * 3 + pe * 9.0) + 0.06 * math.sin(pu * 2 * math.pi * 7 - pe * 15.0)
-    a *= min(1.0, pe * 3.0)
-    px = int(pu * W) % W
-    py = min(max(int((1.0 - pe) * H / 2), 0), H - 1)
-    return a + float(FLOWA[py, px])
-
-def sample(px, py):
-    px = int(px) % W; py = min(max(int(py), 0), H - 1)
-    return baseB[py, px].astype(np.float32)
-
-def jitter(col, amt, accent=None):
-    c = col.copy()
-    c += rng.normal(0, amt, 3) * 255
-    if accent is not None:
-        c = c * 0.45 + accent * 0.55
-    return np.clip(c, 0, 255)
-
-def stroke(px, py, length, width, col, bristles, step=3.0, wobble=0.25):
+def stroke(px, py, length, width, col, bristles, step=3.0):
     pts = []
     x, y = px, py
-    dirx = 1 if rng.random() < 0.5 else -1
+    sgn = 1 if rng.random() < 0.5 else -1
     for i in range(int(length / step)):
-        pe = 1.0 - y / (H / 2)
-        if pe < -0.05 or pe > 1.0:
+        yy = int(min(max(y, 0), HC - 1)) // FS; xx = int(x % W) // FS
+        if y < 0 or y > H * 0.52:
             break
-        a = flow((x % W) / W, max(0.0, pe)) + rng.normal(0, 0.02)
-        stretch = 1.0 / max(0.25, math.cos(max(0.0, pe) * math.pi / 2))
-        x += dirx * math.cos(a) * step * stretch
-        y -= dirx * math.sin(a) * step
+        a = float(FLOW[min(yy, FH - 1), min(xx, FW - 1)]) + rng.normal(0, 0.015)
+        cel = max(0.12, math.cos((0.5 - (y + 0.5) / H) * math.pi))
+        x += sgn * math.cos(a) * step / cel
+        y -= sgn * math.sin(a) * step
         pts.append((x, y))
     if len(pts) < 3:
         return
     P = np.array(pts, np.float32)
-    # the normal of the path, for laying the bristles side by side
     d = np.gradient(P, axis=0)
     n = np.stack([-d[:, 1], d[:, 0]], 1)
     n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-6
-    taper = np.sin(np.linspace(0.15, math.pi - 0.15, len(P))) ** 0.5
+    taper = np.sin(np.linspace(0.2, math.pi - 0.2, len(P))) ** 0.6
     for b in range(bristles):
         off = (b / max(1, bristles - 1) - 0.5) * width
         q = P + n * (off * taper)[:, None]
-        bc = jitter(col, 0.025)
-        thick = max(1, int(round(width / bristles * rng.uniform(0.9, 1.6))))
+        bc = np.clip(col * rng.uniform(0.86, 1.1) + rng.normal(0, 11, 3), 0, 255)
+        thick = max(1, int(round(width / bristles * rng.uniform(1.0, 1.7))))
         for shift in (0, W, -W):
             qq = q.copy(); qq[:, 0] += shift
             if qq[:, 0].max() < 0 or qq[:, 0].min() > W:
                 continue
-            cv2.polylines(canvas, [np.round(qq * 4).astype(np.int32)], False, tuple(float(x) for x in bc), thick, cv2.LINE_AA, shift=2)
+            cv2.polylines(canvas, [np.round(qq * 4).astype(np.int32)], False, tuple(float(v) for v in bc), thick, cv2.LINE_AA, shift=2)
 
-horizonY = H / 2
+HY = H / 2
+# (where the eye looks: down the boulevard, the first 40 degrees up; strokes placed there more densely)
+def place_point(focus):
+    if rng.random() < focus:
+        X = rng.normal(0, 0.55)
+        Y = abs(rng.normal(0, 0.32)) + 0.005
+        azp = SUN_AZ + X / max(0.3, math.cos(Y))
+        px = ((azp / (2 * math.pi) + 0.5) % 1.0) * W
+        py = HY - Y / (math.pi / 2) * HY
+    else:
+        px = rng.uniform(0, W)
+        py = HY - (rng.uniform(0, 1) ** 0.8) * HY
+    return px, py
 
-# (where a cloud's outline is, the strokes are short: long ones would smear the cloud away)
-EDGEK = np.clip(gmag / 0.006, 0, 1)
-EDGE_PTS = np.argwhere(cv2.dilate((EDGEK > 0.25).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+def tAt(px, py):
+    return float(T[min(int(min(max(py, 0), HC - 1)) // FS, FH - 1), min(int(px % W) // FS, FW - 1)])
 
-def place(n, emin, emax, lmin, lmax, wmin, wmax, accent_p=0.12, amt=0.05, edges=False):
-    for i in range(n):
-        if edges:
-            py, px = EDGE_PTS[rng.integers(0, len(EDGE_PTS))]
-            py, px = float(py) + rng.uniform(-0.5, 0.5), float(px) + rng.uniform(-0.5, 0.5)
-            pe = 1.0 - py / horizonY
-            if pe < emin or pe > emax:
-                continue
-        else:
-            pe = rng.uniform(emin, emax) ** 1.0
-            py = horizonY - pe * horizonY
-            px = rng.uniform(0, W)
-        ek = float(EDGEK[min(max(int(py), 0), H - 1), int(px) % W])
-        col = sample(px, py)
-        acc = None
-        r = rng.random()
-        if r < accent_p:
-            # a stroke of a neighbouring colour: violet in the warm, rose and gold in the cool - what makes it read as paint
-            warm = col[2] > col[0] * 1.15  # BGR: red over blue
-            if warm:
-                acc = np.array([170, 60, 240], np.float32) if rng.random() < 0.6 else np.array([80, 190, 255], np.float32)  # magenta, gold
-            else:
-                acc = np.array([220, 90, 80], np.float32) if rng.random() < 0.5 else np.array([200, 120, 245], np.float32)  # blue, rose-violet
-        c = jitter(col, amt, acc)
-        stroke(px, py, rng.uniform(lmin, lmax) * (1 - 0.8 * ek), rng.uniform(wmin, wmax) * (1 - 0.4 * ek), c, int(rng.integers(3, 7)))
+def pass_(n, lmin, lmax, wmin, wmax, jit, acc_p, acc_amt, focus, brist=(4, 8)):
+    for i in range(int(n)):
+        px, py = place_point(focus)
+        t = tAt(px, py) + rng.normal(0, jit)
+        if rng.random() < acc_p:
+            # a stroke of a colour beside it on the wheel: blue among the rose, rose among the blue, gold among the violet
+            t += (acc_amt if rng.random() < 0.5 else -acc_amt) * rng.uniform(0.6, 1.2)
+        col = pal(t)
+        stroke(px, py, rng.uniform(lmin, lmax) * S, rng.uniform(wmin, wmax) * S, col, int(rng.integers(*brist)))
 
-s = W / 4096
-# big strokes first, the whole sky; then smaller, then the fine ones near the horizon where the eye looks most
-# (each pass laid on thinly over what was there: the clouds' shapes show through the strokes)
-def thin(before, k):
-    global canvas
-    canvas = cv2.addWeighted(before, 1 - k, canvas, k, 0)
+# big strokes over everything; then smaller and denser where the eye looks; then the light ones on top
+pass_(4200 * S, 140, 340, 16, 28, 0.03, 0.12, 0.18, 0.35)
+pass_(16000 * S, 60, 180, 8, 15, 0.05, 0.3, 0.22, 0.6)
+pass_(26000 * S, 30, 95, 4, 8, 0.06, 0.35, 0.25, 0.8, (3, 6))
+# the highlights: pale gold, light rose, a little sky blue - short, on top, where the eye looks
+for i in range(int(3500 * S)):
+    px, py = place_point(0.9)
+    t0 = tAt(px, py)
+    r = rng.random()
+    if t0 > 0.6:
+        col = np.array([255, 230, 150], np.float32) if r < 0.5 else np.array([255, 180, 205], np.float32)
+    elif t0 > 0.4:
+        col = np.array([255, 160, 200], np.float32) if r < 0.6 else np.array([140, 170, 255], np.float32)
+    else:
+        col = np.array([120, 150, 245], np.float32) if r < 0.6 else np.array([220, 120, 210], np.float32)
+    col = col * 0.55 + pal(t0) * 0.45
+    stroke(px, py, rng.uniform(16, 55) * S, rng.uniform(2.5, 5) * S, col, int(rng.integers(2, 4)))
 
-c0 = canvas.copy()
-place(int(2600 * s), 0.0, 1.0, 90 * s, 220 * s, 9 * s, 18 * s, 0.06, 0.03)
-thin(c0, 0.55)
-c0 = canvas.copy()
-place(int(9000 * s), 0.0, 0.85, 40 * s, 140 * s, 5 * s, 11 * s, 0.09, 0.04)
-thin(c0, 0.7)
-place(int(12000 * s), 0.0, 0.4, 25 * s, 90 * s, 3 * s, 7 * s, 0.1, 0.04)
-# the clouds' outlines, drawn again with small strokes: the lit edges crisp, as a painter lays them last
-place(int(24000 * s), 0.0, 0.9, 12 * s, 45 * s, 2.5 * s, 6 * s, 0.05, 0.025, edges=True)
-
-# low banks of cloud, lit gold and rose on the side the sun is, violet beneath
-for i in range(0):
-    cu = rng.uniform(0, 1)
-    ce = rng.uniform(0.02, 0.2) ** 1.2
-    wid = rng.uniform(0.04, 0.16)
-    thick = rng.uniform(0.012, 0.04)
-    for j in range(int(rng.integers(60, 160))):
-        pu = cu + rng.normal(0, wid / 2.2)
-        pe = ce + abs(rng.normal(0, thick)) * (1 if rng.random() < 0.7 else -0.5)
-        px = (pu % 1.0) * W; py = horizonY - pe * horizonY
-        top = (pe - ce) / max(1e-4, thick)
-        dirv = np.array([math.cos((pu - 0.5) * 2 * math.pi) * math.cos(pe * math.pi / 2), math.sin(pe * math.pi / 2), math.sin((pu - 0.5) * 2 * math.pi) * math.cos(pe * math.pi / 2)])
-        lit = max(0.0, float(dirv @ SUN)) ** 3
-        body = np.array([140, 50, 150], np.float32) * (1 - lit) + np.array([150, 90, 245], np.float32) * lit
-        rim = np.array([170, 120, 255], np.float32) * (1 - lit) + np.array([110, 210, 255], np.float32) * lit
-        c = body * (1 - min(1, max(0, top)) * 0.6) + rim * min(1, max(0, top)) * 0.6
-        stroke(px, py, rng.uniform(40, 160) * s, rng.uniform(4, 10) * s, jitter(c, 0.04), int(rng.integers(3, 6)), wobble=0.1)
-
-# round the sun: short warm strokes, brightest nearest it
-sunU = (math.atan2(SUN[2], SUN[0]) / (2 * math.pi) + 0.5); sunE = math.asin(SUN[1]) / (math.pi / 2)
-for i in range(int(2600 * s)):
-    rr = abs(rng.normal(0, 0.07))
-    ang = rng.uniform(0, 2 * math.pi)
-    pu = sunU + math.cos(ang) * rr * 0.5; pe = sunE + math.sin(ang) * rr * 1.2
-    if pe < -0.01:
+# round the sun: rings of short gold strokes, white nearest it
+sunPX = (SUN_AZ / (2 * math.pi) + 0.5) * W
+sunPY = HY - SUN_EL / (math.pi / 2) * HY
+for i in range(int(5000 * S)):
+    rr = abs(rng.normal(0, 0.06)) + 0.004
+    a = rng.uniform(0, math.pi)
+    X = math.cos(a) * rr * (1.0 if rng.random() < 0.5 else -1.0)
+    Y = SUN_EL + math.sin(a) * rr * 0.75
+    if Y < 0.002:
         continue
-    px = (pu % 1.0) * W; py = horizonY - pe * horizonY
-    k = max(0.0, 1 - rr / 0.2)
-    c = np.array([100, 150, 255], np.float32) * (1 - k) + np.array([170, 235, 255], np.float32) * k
-    stroke(px, py, rng.uniform(20, 90) * s, rng.uniform(3, 7) * s, jitter(c, 0.03), int(rng.integers(3, 5)))
+    px = sunPX + X / math.cos(Y) / (2 * math.pi) * W
+    py = HY - Y / (math.pi / 2) * HY
+    k = math.exp(-(rr / 0.04) ** 2)
+    col = pal(0.86 + 0.14 * k + rng.normal(0, 0.03))
+    stroke(px, py, rng.uniform(20, 70) * S, rng.uniform(3, 7) * S, col, int(rng.integers(3, 5)))
 
-# the part below the horizon again from the painted part above, so the sea's mirror is painted too
-top = canvas[: H // 2].copy()
-canvas[H // 2:] = (np.flip(top, axis=0).astype(np.float32) * 0.62 + np.array([40, 18, 40], np.float32) * 0.25).astype(np.uint8)
-rgb = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB)
-from PIL import Image
-Image.fromarray(rgb).save(out, quality=88, method=6)
-print("sky", out, W, H)
+canvas = np.clip(canvas, 0, 255)
+sky = canvas[: H // 2].astype(np.uint8)
+os.makedirs(outdir, exist_ok=True)
+Image.fromarray(sky).save(os.path.join(outdir, 'sky.webp'), quality=90, method=6)
+Image.fromarray(sky).resize((W // 2, H // 4), Image.LANCZOS).save(os.path.join(outdir, 'sky_2k.webp'), quality=88, method=6)
+# the whole sphere, small, for the light from every side: the part below the horizon the painted part mirrored, darker and violet
+top = cv2.resize(canvas[: H // 2], (1024, 256), interpolation=cv2.INTER_AREA)
+below = np.flip(top, axis=0) * 0.6 + np.array([40, 16, 50], np.float32) * 0.3
+env = np.concatenate([top, below], 0)
+Image.fromarray(np.clip(env, 0, 255).astype(np.uint8)).save(os.path.join(outdir, 'sky_env.webp'), quality=88, method=6)
+if len(sys.argv) > 3:
+    # a preview of what the camera sees down the boulevard
+    x0 = int(((SUN_AZ - 0.75) / (2 * math.pi) + 0.5) * W); x1 = int(((SUN_AZ + 0.75) / (2 * math.pi) + 0.5) * W)
+    y0 = int(HY - 0.7 / (math.pi / 2) * HY)
+    Image.fromarray(canvas[y0:H // 2 + 10, x0:x1].astype(np.uint8)).save(sys.argv[3])
+print('sky', outdir, W, H // 2)

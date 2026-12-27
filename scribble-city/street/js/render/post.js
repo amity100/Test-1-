@@ -100,6 +100,9 @@ void main() {
   float d0 = texture2D(tDepth, uv).r;
   float z0 = linZ(d0);
   // ---- the brush: four overlapping patches round the pixel, the calmest wins (blended, so its edges do not crawl)
+  vec3 sharp = comp(texture2D(tColor, uv).rgb);
+  vec3 cc = sharp;
+  if (uPaintK > 0.001) {
   vec3 m[4]; vec3 s2[4];
   for (int k = 0; k < 4; k++) { m[k] = vec3(0.0); s2[k] = vec3(0.0); }
   // (the stroke is wider near, finer far: a distant facade keeps its windows)
@@ -123,8 +126,8 @@ void main() {
     acc += mu * w; wsum += w;
   }
   vec3 painted = acc / wsum;
-  vec3 sharp = comp(texture2D(tColor, uv).rgb);
-  vec3 cc = mix(sharp, painted, clamp(uPaintK, 0.0, 1.0));
+  cc = mix(sharp, painted, clamp(uPaintK, 0.0, 1.0));
+  }
   vec3 col = cc / max(1.0 - cc, vec3(1e-3));
 
   // ---- ink, where one thing stands before another
@@ -141,6 +144,7 @@ void main() {
 
   // ---- the light that spills
   col += texture2D(tBloom, uv).rgb * uBloomK;
+  vec3 raw = col;
 
   // ---- the film, the grade
   col *= uExposure;
@@ -149,10 +153,18 @@ void main() {
   col = mix(vec3(luma), col, uSat);
   col = (col - 0.5) * uContrast + 0.5;
   col *= mix(uShadowT, uLightT, smoothstep(0.08, 0.75, luma));
+  // (the sky, and what stands far off in its haze: as the painter laid it, not through the film - the film would turn its blues
+  // violet and flatten its strokes)
+  float farK = smoothstep(220.0, 1400.0, z0);
+  vec3 lite = raw * uExposure;
+  lite = lite / (1.0 + max(lite - vec3(0.75), vec3(0.0)) * 0.8);
+  float lla = dot(lite, vec3(0.2126, 0.7152, 0.0722));
+  lite = mix(vec3(lla), lite, 1.06);
+  col = mix(col, clamp(lite, 0.0, 1.0), farK);
   // the corners: a violet dusk round the edge of the picture
   vec2 q = uv - 0.5;
   float vig = smoothstep(0.85, 0.25, length(q * vec2(1.0, 0.85)));
-  col *= mix(vec3(0.72, 0.6, 0.8), vec3(1.0), vig);
+  col *= mix(vec3(0.8, 0.74, 0.88), vec3(1.0), vig);
   col = clamp(col, 0.0, 1.0);
   // the canvas under the paint, and a little grain against banding
   float cv = texture2D(tCanvas, uv * res / 512.0).r - 0.5;
@@ -207,7 +219,7 @@ export class Post {
       uSat: { value: LOOK.sat },
       uContrast: { value: LOOK.contrast },
       uPaintK: { value: LOOK.paintK },
-      uInkK: { value: 0.42 },
+      uInkK: { value: 0.6 },
       uNear: { value: 0.1 },
       uFar: { value: 5000 },
       uTime: { value: 0 },

@@ -22,6 +22,8 @@ export const U = {
   uMirrorLod: { value: 5 },
   uPuddles: { value: null },
   uWet: { value: 1 },
+  uWinK: { value: LOOK.winK },
+  uSpillK: { value: 1.0 },
 };
 
 const VERT_HEAD = /* glsl */ `
@@ -83,6 +85,8 @@ uniform float uFogH;
 uniform sampler2D uBrush;
 uniform float uBrushK;
 uniform float uRimK;
+uniform float uWinK;
+uniform float uSpillK;
 #ifdef USE_AO_ATTR
 varying float vAO;
 #endif
@@ -171,6 +175,15 @@ const FRAG_ROOM = /* glsl */ `
     shade = tx < ty ? 0.62 + 0.3 * depth : (dir.y > 0.0 ? 0.5 + 0.3 * depth : 0.72 + 0.2 * depth);
   }
   totalEmissiveRadiance *= room * shade;
+  // (dusk: about half the rooms lit, warm, the rest dim with the evening; the shops below - the atlas's big cells - always lit.
+  // Which window this is: its own corner, found back from where the pixel lies on it)
+  vec3 wC = vWPos - Tu * (pm.x - sz.x * 0.5) - Tv * (pm.y - sz.y * 0.5);
+  vec3 wid = floor(wC * 0.8);
+  float wh = fract(sin(dot(wid, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  float shop = row >= 4.0 ? 1.0 : 0.0;
+  float litW = max(shop, step(0.3, wh));
+  vec3 warmT = mix(vec3(1.0, 0.74, 0.46), vec3(1.0, 0.86, 0.62), fract(wh * 7.3));
+  totalEmissiveRadiance *= mix(vec3(0.16, 0.13, 0.24), warmT * mix(3.0, 3.4, shop), litW) * uWinK;
 }
 #endif
 `;
@@ -182,7 +195,7 @@ const FRAG_WET_ROUGH = /* glsl */ `
     // (the gutters along the curbs hold the water longest)
     float gut = max(1.0 - smoothstep(0.15, 0.9, vWPos.x + 3.0), 1.0 - smoothstep(0.15, 0.9, 13.0 - vWPos.x));
     wetM.r = max(wetM.r, gut * 0.95);
-    wetM.g = max(max(wetM.g, gut), 0.72);
+    wetM.g = max(max(wetM.g, gut), 0.85);
   #endif
   float wWater = smoothstep(0.15, 0.85, wetM.r) * uWet * uWetK;
   float wDamp = wetM.g * uWet * uWetK;
@@ -223,14 +236,25 @@ const FRAG_FINAL = /* glsl */ `
   vec3 Nn = normalize(vWNrm);
   float fr = pow(1.0 - clamp(dot(Nn, Vv), 0.0, 1.0), 3.0);
   float back = clamp(dot(-Vv, uSunDir) * 0.5 + 0.5, 0.0, 1.0);
-  outgoingLight += uSunCol * diffuseColor.rgb * fr * back * back * back * uRimK;
+  float facing = clamp(dot(Nn, uSunDir), 0.0, 1.0);
+  outgoingLight += uSunCol * diffuseColor.rgb * fr * back * back * back * facing * uRimK;
+  // the warm light of the shops and their terraces spilling onto what is in front of them, on the hotels' side - cheaper than
+  // lights, and as a painter has it: the sidewalk gold before every cafe, the awnings lit from under, the wall over them
+  {
+    float sx = vWPos.x + 15.0;
+    float low = 1.0 - smoothstep(3.6, 7.5, vWPos.y);
+    float spill = exp(-max(sx, 0.0) / 3.4) * low * step(-0.5, sx) * step(vWPos.x, -2.6);
+    float sface = 0.25 + 0.75 * clamp(Nn.x, 0.0, 1.0) + 0.5 * clamp(Nn.y, 0.0, 1.0) + 0.6 * clamp(-Nn.y, 0.0, 1.0) * step(2.4, vWPos.y);
+    float upl = clamp(Nn.x, 0.0, 1.0) * step(sx, 0.8) * step(-0.5, sx) * smoothstep(3.4, 4.2, vWPos.y) * exp(-max(vWPos.y - 4.0, 0.0) / 2.6);
+    outgoingLight += diffuseColor.rgb * vec3(1.0, 0.6, 0.3) * uSpillK * (spill * sface * 1.1 + upl * 0.7);
+  }
 #ifdef USE_WET
   // the water lying on the stone: darker where wet, and the city and the sky in it - patches of water, almost nothing looking
   // straight down, more down the street (the owner's word on the game's look, GRAPHICS_ROLLOUT.md)
   float ndv = clamp(Vv.y, 0.0, 1.0);
   // (more than the physics gives: the painter's wet street, bright with what it reflects even close by)
   float F = mix(0.03 + 0.97 * pow(1.0 - ndv, 5.0), 0.1 + 0.9 * pow(1.0 - ndv, 3.0), 0.75);
-  outgoingLight *= 1.0 - max(wWater * 0.35, wDamp * 0.2);
+  outgoingLight *= 1.0 - max(wWater * 0.45, wDamp * 0.3);
   if (uMirrorOn > 0.5) {
     vec4 mc = uMirrorMat * vec4(vWPos.x, 0.0, vWPos.z, 1.0);
     vec2 muv = mc.xy / mc.w;
@@ -238,7 +262,7 @@ const FRAG_FINAL = /* glsl */ `
     vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
     muv += wn.xz * mix(0.05, 0.012, wWater) * vec2(1.0, 0.6);
     muv = clamp(muv, vec2(0.001), vec2(0.999));
-    float lod = mix(uMirrorLod, 0.6, wWater);
+    float lod = mix(uMirrorLod * 0.62, 0.6, wWater);
     // drawn out along the street, as the lights on a wet road are: taps up and down the picture
     float st = mix(0.035, 0.012, wWater);
     vec3 refl = textureLod(uMirror, muv, lod).rgb * 0.3;
@@ -246,7 +270,11 @@ const FRAG_FINAL = /* glsl */ `
     refl += textureLod(uMirror, muv - vec2(0.0, st), lod).rgb * 0.2;
     refl += textureLod(uMirror, muv + vec2(0.0, st * 2.2), lod + 0.5).rgb * 0.15;
     refl += textureLod(uMirror, muv - vec2(0.0, st * 2.2), lod + 0.5).rgb * 0.15;
-    float amt = F * mix(wDamp * 0.6, 1.0, wWater);
+    float amt = F * mix(wDamp * 0.85, 1.0, wWater);
+    #ifdef ROAD_LINES
+      // (the painted lines stand out of the wet: the paint is lighter than the asphalt, and the water runs off it)
+      amt *= 1.0 - lineK * 0.7 * (1.0 - wWater * 0.6);
+    #endif
     outgoingLight = mix(outgoingLight, refl, clamp(amt, 0.0, 0.92));
   }
 #endif
@@ -260,7 +288,7 @@ const FRAG_FOG = /* glsl */ `
   vec3 dir = dv / max(dist, 1e-3);
   float hk = exp(-max(vWPos.y, 0.0) * uFogH);
   float f = 1.0 - exp(-dist * uFogK * hk);
-  float sunAmt = pow(clamp(dot(dir, uSunDir), 0.0, 1.0), 5.0);
+  float sunAmt = pow(clamp(dot(dir, uSunDir), 0.0, 1.0), 60.0);
   vec3 fc = mix(uFogCool, uFogWarm, sunAmt) * (1.0 + sunAmt * 0.6);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, clamp(f, 0.0, 1.0));
 }

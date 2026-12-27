@@ -5,6 +5,8 @@ import { WALK_X0 } from './layout.js';
 import { buildPalms } from './plants.js';
 import { buildProps } from './props.js';
 import { buildCars } from './cars.js';
+import { buildSkyline } from './skyline.js';
+import { buildCrowd } from './crowd.js';
 
 export function buildStreet(scene, models, tex, ctx) {
   const colliders = [];
@@ -19,7 +21,9 @@ export function buildStreet(scene, models, tex, ctx) {
   const palms = buildPalms(scene, models.palms, ctx.palmInfo || [], tex, colliders);
   const props = buildProps(scene, models.props, tex, lots, colliders, ctx.Q);
   const cars = buildCars(scene, models.cars, ctx.carInfo, colliders, ctx.Q);
-  const parts = [palms, props, cars];
+  const skyline = buildSkyline(scene);
+  const crowd = buildCrowd(scene, models.crowd, props.seats, colliders, ctx.Q);
+  const parts = [palms, props, cars, skyline, crowd];
   return {
     colliders,
     palms,
