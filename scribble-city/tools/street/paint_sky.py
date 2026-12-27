@@ -1,5 +1,5 @@
 # The street trial's sky (scribble-city/street): an evening sky painted stroke by stroke, as in the owner's reference picture -
-# bold strokes that swirl, pink beside blue beside gold, deep blue overhead, magenta and rose lower down, and the sun setting at the
+# long strokes laid level like the evening's streaks of cloud, curling only here and there, pink beside blue beside gold, deep blue overhead, magenta and rose lower down, and the sun setting at the
 # end of the boulevard with the strokes going round it in gold. Written to an equirectangular picture as three.js reads one (top
 # row the zenith; u = atan2(z, x) / 2pi + 0.5, so the boulevard's far end, -z, is a quarter of the way across). Only the half above
 # the horizon is kept at full size (rows from the zenith down to the horizon: street/js/render/sky.js reads it so) - the strokes
@@ -28,10 +28,11 @@ SUN_AZ = math.atan2(SUN[2], SUN[0])
 SUN_EL = math.asin(SUN[1])
 
 # the painter's colours, from the night overhead to the sun itself (sRGB)
+# (deeper and stronger than a pastel: the reference's night overhead is near ink, its magenta and its orange are pure)
 STOPS = [
-    (0.00, (22, 22, 84)), (0.12, (36, 46, 138)), (0.24, (70, 60, 168)), (0.36, (122, 62, 178)), (0.48, (176, 66, 176)),
-    (0.58, (222, 76, 160)), (0.67, (244, 116, 168)), (0.75, (250, 142, 126)), (0.82, (252, 150, 82)), (0.89, (255, 186, 84)),
-    (0.95, (255, 222, 120)), (1.00, (255, 246, 206)),
+    (0.00, (14, 14, 62)), (0.12, (28, 34, 118)), (0.24, (62, 48, 156)), (0.36, (118, 52, 170)), (0.48, (184, 54, 162)),
+    (0.58, (232, 66, 142)), (0.67, (248, 102, 138)), (0.75, (252, 128, 98)), (0.82, (253, 146, 66)), (0.89, (255, 180, 70)),
+    (0.95, (255, 218, 112)), (1.00, (255, 244, 200)),
 ]
 ST_T = np.array([s[0] for s in STOPS], np.float32)
 ST_C = np.array([s[1] for s in STOPS], np.float32)
@@ -83,7 +84,7 @@ T += 0.1 * mass * (1 - np.exp(-(ang / 0.14) ** 2)) * (0.4 + 0.6 * np.clip(1 - e 
 T = np.clip(T, 0, 1).astype(np.float32)
 
 # ---- the way the strokes go: level by the horizon, round in swirls higher up, round the sun in rings
-vx = np.ones_like(PX) * 0.8
+vx = np.ones_like(PX) * 1.5
 vy = np.zeros_like(PX)
 # (the level strokes of the horizon)
 lev = 1.2 * np.exp(-(PY / 0.07) ** 2)
@@ -94,13 +95,14 @@ vy += wv * np.clip(PY / 0.1, 0, 1)
 # the swirls: a few where the eye looks, down the boulevard, and more round the rest of the sky
 VORT = [(-0.48, 0.34, 0.15, 1), (0.36, 0.42, 0.17, -1), (-0.06, 0.55, 0.13, 1), (0.78, 0.24, 0.13, 1), (-0.9, 0.2, 0.14, -1),
         (0.12, 0.26, 0.09, -1), (-0.25, 0.18, 0.08, 1), (0.6, 0.6, 0.15, 1), (-0.7, 0.62, 0.16, 1)]
-for i in range(16):
+VORT = VORT[:4]
+for i in range(5):
     VORT.append((rng.uniform(-math.pi, math.pi), rng.uniform(0.25, 1.1), rng.uniform(0.12, 0.24), 1 if rng.random() < 0.5 else -1))
 for cx, cy, R, sense in VORT:
     rx = PX - cx * np.cos(PY) / max(0.2, math.cos(cy)); ry = PY - cy
     r = np.sqrt(rx * rx + ry * ry) + 1e-6
     # (a spiral, not rings: a little outward with the turning; and the turning weaker right at the heart)
-    w = 2.6 * np.exp(-(r / R) ** 2) * (0.35 + 0.65 * np.clip(r / (R * 0.45), 0, 1))
+    w = 1.15 * np.exp(-(r / R) ** 2) * (0.35 + 0.65 * np.clip(r / (R * 0.45), 0, 1))
     vx += (-ry / r * sense + rx / r * 0.4) * w
     vy += (rx / r * sense + ry / r * 0.4) * w
 # the rings round the sun
@@ -187,7 +189,7 @@ pass_(4200 * S, 140, 340, 16, 28, 0.03, 0.12, 0.18, 0.35)
 pass_(16000 * S, 60, 180, 8, 15, 0.05, 0.3, 0.22, 0.6)
 pass_(26000 * S, 30, 95, 4, 8, 0.06, 0.35, 0.25, 0.8, (3, 6))
 # the highlights: pale gold, light rose, a little sky blue - short, on top, where the eye looks
-for i in range(int(3500 * S)):
+for i in range(int(1600 * S)):
     px, py = place_point(0.9)
     t0 = tAt(px, py)
     r = rng.random()
@@ -197,7 +199,7 @@ for i in range(int(3500 * S)):
         col = np.array([255, 160, 200], np.float32) if r < 0.6 else np.array([140, 170, 255], np.float32)
     else:
         col = np.array([120, 150, 245], np.float32) if r < 0.6 else np.array([220, 120, 210], np.float32)
-    col = col * 0.55 + pal(t0) * 0.45
+    col = col * 0.35 + pal(t0) * 0.65
     stroke(px, py, rng.uniform(16, 55) * S, rng.uniform(2.5, 5) * S, col, int(rng.integers(2, 4)))
 
 # round the sun: rings of short gold strokes, white nearest it
