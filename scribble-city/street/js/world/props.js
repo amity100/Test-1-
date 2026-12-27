@@ -187,6 +187,20 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
     // (and up the corners, and from the balconies higher up: the reference's cascades)
     if (r() < 0.8) ups.push({ x: WALK_X0 + 0.12, y: CURB + 6.6 + r() * 2.2, z: (r() < 0.5 ? z0 + 0.7 : z1 - 0.7), rot: (r() - 0.5) * 0.3, s: 1.1 + r() * 0.5 });
     if (r() < 0.6) ups.push({ x: WALK_X0 + 0.12, y: CURB + 9.5 + r() * 3.0, z: z0 + 2 + r() * Math.max(1, z1 - z0 - 4), rot: (r() - 0.5) * 0.3, s: 1.0 + r() * 0.5 });
+    // cascades down the walls: from a balcony two or three floors up down to the awnings, a column of masses overlapping, thinner
+    // and sprayed at its foot (the reference's corner building, all but covered)
+    const nc = r() < 0.55 ? 1 + Math.floor(r() * 2) : 0;
+    for (let k = 0; k < nc; k++) {
+      const cz = k === 0 && r() < 0.6 ? (r() < 0.5 ? z0 + 1.2 : z1 - 1.2) : z0 + 2.5 + r() * Math.max(1, z1 - z0 - 5);
+      const top = CURB + 9.0 + r() * 5.0;
+      for (let y = top; y > CURB + 4.2; y -= 0.75 + r() * 0.3) {
+        const w = 0.75 + 0.5 * (y - CURB - 4.2) / (top - CURB - 4.2);
+        ups.push({ x: WALK_X0 + 0.16 + r() * 0.2, y, z: cz + (r() - 0.5) * 1.4 * w, rot: (r() - 0.5) * 0.5, s: (1.0 + r() * 0.5) * (0.75 + w * 0.4) });
+        if (r() < 0.5) ups.push({ x: WALK_X0 + 0.14, y: y - 0.3, z: cz + (r() - 0.5) * 2.4 * w, rot: (r() - 0.5) * 0.5, s: 0.8 + r() * 0.4 });
+      }
+      sprays.push({ x: WALK_X0 + 0.3, y: CURB + 4.6, z: cz - 0.4, rot: (r() - 0.5) * 0.6, s: 1.1 + r() * 0.3 });
+      sprays.push({ x: WALK_X0 + 0.3, y: CURB + 4.5, z: cz + 0.45, rot: (r() - 0.5) * 0.6, s: 1.0 + r() * 0.3 });
+    }
   });
   for (let z = Z1; z > Z0; z -= 9 + r() * 10) {
     bushes.push({ x: PROM_X1 + 1.2 + r() * 8, y: CURB + 0.55, z, rot: r() * 6.28, s: 0.6 + r() * 0.5 });

@@ -7,6 +7,7 @@ import { buildProps } from './props.js';
 import { buildCars } from './cars.js';
 import { buildSkyline } from './skyline.js';
 import { buildCrowd } from './crowd.js';
+import { buildSigns } from './signs.js';
 
 export function buildStreet(scene, models, tex, ctx) {
   const colliders = [];
@@ -23,7 +24,8 @@ export function buildStreet(scene, models, tex, ctx) {
   const cars = buildCars(scene, models.cars, ctx.carInfo, colliders, ctx.Q);
   const skyline = buildSkyline(scene);
   const crowd = buildCrowd(scene, models.crowd, props.seats, colliders, ctx.Q);
-  const parts = [palms, props, cars, skyline, crowd];
+  const signs = buildSigns(scene, tex, lots, colliders, ctx.Q);
+  const parts = [palms, props, cars, skyline, crowd, signs];
   return {
     colliders,
     palms,
