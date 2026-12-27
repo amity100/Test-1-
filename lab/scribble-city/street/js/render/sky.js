@@ -21,14 +21,14 @@ uniform float uSkyK;
 uniform float uSunK;
 uniform float uTime;
 varying vec3 vDir;
-vec2 eq(vec3 d) { return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5); }
+vec2 eq(vec3 d) { return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, max(asin(clamp(d.y, -1.0, 1.0)) * 0.63661977, 0.0005)); }
 void main() {
   vec3 d = normalize(vDir);
   vec3 c = textureLod(uSky, eq(d), 0.0).rgb * uSkyK;
   float cs = dot(d, uSunDir);
   // the disc, soft at its edge, sitting in its own haze; and the glow round it, wide and warm
   float disc = smoothstep(0.99945, 0.99972, cs);
-  float glow = pow(max(cs, 0.0), 420.0) * 1.4 + pow(max(cs, 0.0), 60.0) * 0.45 + pow(max(cs, 0.0), 9.0) * 0.14;
+  float glow = pow(max(cs, 0.0), 420.0) * 1.4 + pow(max(cs, 0.0), 80.0) * 0.3 + pow(max(cs, 0.0), 12.0) * 0.08;
   // (the horizon's haze cuts the bottom of the disc)
   float hz = smoothstep(-0.004, 0.02, d.y);
   c += uSunCol * (disc * uSunK * hz + glow);
@@ -40,6 +40,7 @@ export function makeSky(tex) {
   tex.minFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
   tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
   const mat = new THREE.ShaderMaterial({
     vertexShader: VERT,
     fragmentShader: FRAG,
@@ -56,8 +57,9 @@ export function makeSky(tex) {
 
 // the light from every side: the sky's picture, calmer (less of its violet, a little warmer): the shadows keep a colour
 // of the evening without everything turning purple
-export function makeEnv(renderer, tex, desat = 0.4, warm = [1.06, 1.0, 0.93]) {
+export function makeEnv(renderer, tex, desat = 0.45, warm = [0.8, 0.72, 1.15]) {
   const pm = new THREE.PMREMGenerator(renderer);
+  // (tex: the whole sphere, small - tex/sky_env.webp)
   const img = tex.image;
   const cv = document.createElement('canvas');
   cv.width = 1024;

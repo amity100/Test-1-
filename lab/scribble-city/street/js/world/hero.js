@@ -16,14 +16,23 @@ const HERO = [C(0.8, 0.58, 0.45), C(0.66, 0.42, 0.37), C(0.25, 0.16, 0.1), C(0.1
   C(0.52, 0.37, 0.29), C(0.95, 0.93, 0.86), C(0.55, 0.33, 0.17), C(0.22, 0.26, 0.37), C(0.42, 0.28, 0.17), C(0.88, 0.85, 0.8),
   C(0.2, 0.12, 0.07)];
 const PAL = Object.fromEntries(HERO.map((c, i) => [i, c]));
+// (the warm light of the cafes and lamps on his side toward the hotels, a little of the sky's violet from where the camera is)
+const FILL = /* glsl */ `
+{
+  vec3 fV = normalize(cameraPosition - vWPos);
+  vec3 fN = normalize(vWNrm);
+  vec3 fL = normalize(vec3(-0.65, 0.45, 0.6));
+  outgoingLight += diffuseColor.rgb * (vec3(1.0, 0.6, 0.34) * 0.55 * max(dot(fN, fL), 0.0) + vec3(0.45, 0.38, 0.85) * 0.16 * max(dot(fN, fV), 0.0));
+}
+`;
 
 export function dressHero(gltf) {
   const M = {
-    skin: paint({ vcol: true, ao: true, rough: 0.55, brush: false, key: 'hero-skin' }),
-    leather: physical({ vcol: true, ao: true, rough: 0.42, coat: 0.35, coatRough: 0.3, env: 0.9, key: 'hero-leather' }),
+    skin: paint({ vcol: true, ao: true, rough: 0.55, brush: false, finalCode: FILL, key: 'hero-skin' }),
+    leather: physical({ vcol: true, ao: true, rough: 0.42, coat: 0.35, coatRough: 0.3, env: 0.9, finalCode: FILL, key: 'hero-leather' }),
     // (both sides: the jacket's open skirt shows its inside)
-    cloth: paint({ vcol: true, ao: true, rough: 0.88, brush: false, side: THREE.DoubleSide, key: 'hero-cloth' }),
-    hair: paint({ vcol: true, ao: true, rough: 0.45, env: 0.6, brush: false, key: 'hero-hair' }),
+    cloth: paint({ vcol: true, ao: true, rough: 0.88, brush: false, side: THREE.DoubleSide, finalCode: FILL, key: 'hero-cloth' }),
+    hair: paint({ vcol: true, ao: true, rough: 0.45, env: 0.6, brush: false, finalCode: FILL, key: 'hero-hair' }),
     gloss: physical({ vcol: true, ao: true, rough: 0.06, metal: 0.2, coat: 1.0, env: 1.3, key: 'hero-gloss' }),
   };
   gltf.scene.traverse((o) => {

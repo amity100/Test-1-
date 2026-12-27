@@ -6,36 +6,42 @@ import * as THREE from 'three';
 export const SUN_DIR = new THREE.Vector3(0.13, 0.065, -1).normalize();
 // (the light and the shadows from a sun a little higher than the disc drawn: one that low lays every shadow the length of the
 // street - the game's round 8)
-export const LIGHT_DIR = new THREE.Vector3(0.36, 0.2, -1).normalize();
+export const LIGHT_DIR = new THREE.Vector3(-0.05, 0.14, -1).normalize();
 
 export const LOOK = {
-  sun: new THREE.Color().setRGB(1.0, 0.76, 0.54, THREE.SRGBColorSpace),
-  sunK: 5.6,
+  // (the owner's reference picture, 27.12: dusk - the sun on the horizon at the street's end, everything it does not reach deep
+  // violet, the light in the windows, the lamps, the sky and the wet street. Measured on it: the whole picture 0.32 of white, the
+  // buildings 0.21, the street 0.27 with its reflections up to 0.54 - the sky the brightest thing in it)
+  sun: new THREE.Color().setRGB(1.0, 0.6, 0.38, THREE.SRGBColorSpace),
+  sunK: 2.2,
   // the sky picture's own strength, and how much light it gives (the colour of every shadow comes from it)
-  skyK: 0.86,
-  envK: 0.95,
+  skyK: 1.0,
+  envK: 0.55,
   // the haze: violet away from the sun, gold toward it; thinner higher up
-  fogCool: new THREE.Color().setRGB(0.6, 0.38, 0.62, THREE.SRGBColorSpace),
-  fogWarm: new THREE.Color().setRGB(1.0, 0.66, 0.42, THREE.SRGBColorSpace),
-  fogK: 0.0017,
+  fogCool: new THREE.Color().setRGB(0.3, 0.2, 0.52, THREE.SRGBColorSpace),
+  fogWarm: new THREE.Color().setRGB(1.0, 0.56, 0.34, THREE.SRGBColorSpace),
+  fogK: 0.0016,
   fogH: 0.03,
   // the brush laid over every painted surface, and the warm edge where the sun is behind
-  brushK: 0.3,
-  rimK: 0.55,
+  brushK: 0.45,
+  rimK: 1.1,
   // the last pass
-  exposure: 1.0,
-  bloomK: 0.09,
-  bloomThr: 1.4,
-  sat: 1.16,
+  exposure: 1.18,
+  bloomK: 0.14,
+  bloomThr: 1.0,
+  sat: 1.02,
   contrast: 1.06,
-  shadowT: new THREE.Vector3(0.98, 0.93, 1.05),
-  lightT: new THREE.Vector3(1.06, 1.0, 0.92),
-  paintK: 1.0,
-  // the lamps: the owner's word on the look's rounds - warm and soft, never blinding (GRAPHICS_ROLLOUT.md)
-  lamp: new THREE.Color().setRGB(1.0, 0.72, 0.42, THREE.SRGBColorSpace),
-  lampK: 9.0,
-  // the fill from below and above: the sunlit street's warmth bouncing up, the sky's softer violet down
-  hemiSky: new THREE.Color().setRGB(0.62, 0.52, 0.78, THREE.SRGBColorSpace),
-  hemiGround: new THREE.Color().setRGB(0.95, 0.62, 0.45, THREE.SRGBColorSpace),
-  hemiK: 0.55,
+  shadowT: new THREE.Vector3(0.92, 0.88, 1.08),
+  lightT: new THREE.Vector3(1.05, 0.98, 0.9),
+  // (no brush filter over the picture: it smeared every edge into blots - the strokes are in the paint and the sky)
+  paintK: 0.85,
+  // the lamps: warm, and the light of the street at dusk
+  lamp: new THREE.Color().setRGB(1.0, 0.64, 0.32, THREE.SRGBColorSpace),
+  lampK: 30.0,
+  // the windows' rooms: how bright the lit ones are
+  winK: 1.0,
+  // the fill from below and above: deep violet from the sky, a dull warm from the street
+  hemiSky: new THREE.Color().setRGB(0.38, 0.32, 0.8, THREE.SRGBColorSpace),
+  hemiGround: new THREE.Color().setRGB(0.3, 0.2, 0.38, THREE.SRGBColorSpace),
+  hemiK: 0.38,
 };

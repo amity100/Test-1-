@@ -13,21 +13,23 @@ const C = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 // the props' slots (tools/street/bl_props.py): iron, brass, marble, rattan, umbrella A and B, terracotta, stone, wood, glow,
 // bin, hydrant, the hut's wall, roof and trim, the wheel's white, three cabin colours, the blimp's white and its band, soil,
 // cushions, the wheel's two neons
-const PROPS = [C(0.14, 0.17, 0.16), C(0.85, 0.66, 0.32), C(0.96, 0.94, 0.9), C(0.82, 0.62, 0.36), C(0.96, 0.4, 0.42),
-  C(0.98, 0.94, 0.86), C(0.8, 0.45, 0.32), C(0.86, 0.8, 0.74), C(0.62, 0.42, 0.28), C(1.0, 0.86, 0.62), C(0.18, 0.42, 0.34),
+const PROPS = [C(0.14, 0.17, 0.16), C(0.85, 0.66, 0.32), C(0.96, 0.94, 0.9), C(0.82, 0.62, 0.36), C(1.0, 1.0, 1.0),
+  C(0.84, 0.8, 0.86), C(0.8, 0.45, 0.32), C(0.86, 0.8, 0.74), C(0.62, 0.42, 0.28), C(1.0, 0.86, 0.62), C(0.18, 0.42, 0.34),
   C(0.86, 0.16, 0.14), C(0.55, 0.86, 0.84), C(1.0, 0.55, 0.6), C(0.98, 0.96, 0.92), C(0.97, 0.96, 0.95), C(1.0, 0.5, 0.55),
   C(0.4, 0.8, 0.85), C(1.0, 0.85, 0.4), C(0.93, 0.93, 0.95), C(0.9, 0.25, 0.4), C(0.25, 0.17, 0.12), C(0.9, 0.35, 0.4),
   C(1.0, 0.25, 0.65), C(0.3, 0.9, 1.0)];
 const PAL = Object.fromEntries(PROPS.map((c, i) => [i, c]));
 // (the cafes' umbrellas, chairs' cushions: a few colour pairs, one to a cafe)
-const UMB = [[C(0.96, 0.4, 0.42), C(0.98, 0.94, 0.86)], [C(0.2, 0.62, 0.66), C(0.98, 0.94, 0.86)], [C(0.98, 0.72, 0.3), C(0.98, 0.94, 0.86)],
-  [C(0.55, 0.38, 0.8), C(0.98, 0.94, 0.86)], [C(0.95, 0.5, 0.7), C(1.0, 0.9, 0.8)]];
+const UMB = [[C(0.42, 0.2, 0.56), C(0.5, 0.26, 0.64)], [C(0.66, 0.16, 0.44), C(0.74, 0.22, 0.5)], [C(0.12, 0.38, 0.44), C(0.16, 0.46, 0.52)],
+  [C(0.34, 0.16, 0.5), C(0.86, 0.7, 0.5)], [C(0.6, 0.14, 0.36), C(0.86, 0.7, 0.5)]];
 
 const LEAF_GLOW = /* glsl */ `
 {
   vec3 Vd = normalize(vWPos - cameraPosition);
   float bk = pow(clamp(dot(Vd, uSunDir), 0.0, 1.0), 3.0);
-  outgoingLight += diffuseColor.rgb * uSunCol * bk * 1.2;
+  outgoingLight += diffuseColor.rgb * uSunCol * bk * 0.5;
+  // (their own colour, a little: the bracts glow magenta in the dusk)
+  outgoingLight += diffuseColor.rgb * vec3(0.32, 0.12, 0.3);
 }
 `;
 
@@ -52,7 +54,7 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
     metal: paint({ vcol: true, ao: true, rough: 0.38, metal: 0.55, env: 0.9, brush: false, key: 'pr-metal' }),
     fabric: paint({ vcol: true, ao: true, rough: 0.9, side: THREE.DoubleSide, key: 'pr-fabric' }),
     // (a touch toward magenta: in the low red sun the bracts would read as crimson)
-    petal: paint({ vcol: false, ao: true, map: bou, color: new THREE.Color(1.0, 0.82, 1.22), alphaTest: 0.45, side: THREE.DoubleSide, rough: 0.75, finalCode: LEAF_GLOW, key: 'pr-petal' }),
+    petal: paint({ vcol: false, ao: true, map: bou, color: new THREE.Color(1.0, 0.72, 1.3), alphaTest: 0.45, side: THREE.DoubleSide, rough: 0.75, finalCode: LEAF_GLOW, key: 'pr-petal' }),
     light: paint({ vcol: true, emissive: C(1.0, 0.8, 0.55), emissiveK: 2.4, rough: 0.2, brush: false, key: 'pr-light' }),
     glass: physical({ vcol: true, color: C(0.2, 0.18, 0.22), rough: 0.08, env: 1.0, emissive: new THREE.Color(0.35, 0.22, 0.14), key: 'pr-glass' }),
     neon: neonMat(2.6),
@@ -147,7 +149,7 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
           for (let c = 0; c < nc; c++) {
             const a = (c / nc) * 6.28 + r() * 0.5 + (row ? 0.4 : 0);
             // (each chair faces its table, not quite square to it)
-            chairs.push({ x: tx + Math.cos(a) * 0.62, z: tz + Math.sin(a) * 0.62, rot: -a - Math.PI / 2 + (r() - 0.5) * 0.4 });
+            chairs.push({ x: tx + Math.cos(a) * 0.62, z: tz + Math.sin(a) * 0.62, rot: -a - Math.PI / 2 + (r() - 0.5) * 0.4, tx, tz });
           }
           if (row === 1 && k % 2 === 0) umbs.push({ x: tx, z: tz, rot: r() * 6.28, color: pair[0] });
           colliders.push({ x: tx, z: tz, r: 0.75 });
@@ -162,7 +164,7 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
   many('table', tables, { chunk: 40, far: FAR, mirror: false, shadowFar: SH });
   many('chair', chairs.filter((_, i) => i % 3 !== 0), { chunk: 40, far: FAR, mirror: false, shadowFar: SH });
   many('chair_c', chairs.filter((_, i) => i % 3 === 0), { chunk: 40, far: FAR, mirror: false, shadowFar: SH });
-  many('umbrella', umbs, { chunk: 40, far: FAR * 1.6, shadowFar: SH * 2 });
+  many('umbrella', umbs, { chunk: 40, far: FAR * 1.6, shadowFar: SH * 2, tint: true });
   many('planter', plants, { chunk: 40, far: FAR, mirror: false, shadowFar: SH });
   for (const p of plants) colliders.push({ x: p.x, z: p.z, r: 0.7 });
 
@@ -174,15 +176,31 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
       if (s.lobby || r() < 0.12) continue;
       const za = Math.min(s.za, s.zb), zb = Math.max(s.za, s.zb);
       // (one long garland over the awning, the masses overlapping, and sprays falling from it here and there)
-      for (let z = za + 0.5; z < zb - 0.3; z += 0.95 + r() * 0.4) {
-        masses.push({ x: WALK_X0 + 0.12, y: CURB + 3.8 + r() * 0.4, z, rot: (r() - 0.5) * 0.4, s: 0.85 + r() * 0.3 });
-        if (r() < 0.22) sprays.push({ x: WALK_X0 + 0.3, y: CURB + 4.3 + r() * 0.2, z: z + 0.3, rot: (r() - 0.5) * 0.6, s: 0.6 + r() * 0.25 });
+      for (let z = za + 0.4; z < zb - 0.2; z += 0.7 + r() * 0.35) {
+        masses.push({ x: WALK_X0 + 0.12, y: CURB + 3.8 + r() * 0.5, z, rot: (r() - 0.5) * 0.4, s: 1.15 + r() * 0.45 });
+        if (r() < 0.4) sprays.push({ x: WALK_X0 + 0.3, y: CURB + 4.3 + r() * 0.2, z: z + 0.3, rot: (r() - 0.5) * 0.6, s: 0.8 + r() * 0.35 });
       }
       if (r() < 0.7) sprays.push({ x: WALK_X0 + 0.25, y: CURB + 4.45 + r() * 0.3, z: za - 0.25, rot: (r() - 0.5) * 0.6, s: 0.9 + r() * 0.3 });
       if (r() < 0.5) sprays.push({ x: WALK_X0 + 0.25, y: CURB + 4.45 + r() * 0.3, z: zb + 0.25, rot: (r() - 0.5) * 0.6, s: 0.9 + r() * 0.3 });
     }
     const z0 = Math.min(lot.z0, lot.z1), z1 = Math.max(lot.z0, lot.z1);
-    if (r() < 0.55) ups.push({ x: WALK_X0 + 0.12, y: CURB + 6.6 + r() * 2.2, z: (r() < 0.5 ? z0 + 0.7 : z1 - 0.7), rot: (r() - 0.5) * 0.3, s: 0.9 + r() * 0.4 });
+    // (and up the corners, and from the balconies higher up: the reference's cascades)
+    if (r() < 0.8) ups.push({ x: WALK_X0 + 0.12, y: CURB + 6.6 + r() * 2.2, z: (r() < 0.5 ? z0 + 0.7 : z1 - 0.7), rot: (r() - 0.5) * 0.3, s: 1.1 + r() * 0.5 });
+    if (r() < 0.6) ups.push({ x: WALK_X0 + 0.12, y: CURB + 9.5 + r() * 3.0, z: z0 + 2 + r() * Math.max(1, z1 - z0 - 4), rot: (r() - 0.5) * 0.3, s: 1.0 + r() * 0.5 });
+    // cascades down the walls: from a balcony two or three floors up down to the awnings, a column of masses overlapping, thinner
+    // and sprayed at its foot (the reference's corner building, all but covered)
+    const nc = r() < 0.55 ? 1 + Math.floor(r() * 2) : 0;
+    for (let k = 0; k < nc; k++) {
+      const cz = k === 0 && r() < 0.6 ? (r() < 0.5 ? z0 + 1.2 : z1 - 1.2) : z0 + 2.5 + r() * Math.max(1, z1 - z0 - 5);
+      const top = CURB + 9.0 + r() * 5.0;
+      for (let y = top; y > CURB + 4.2; y -= 0.75 + r() * 0.3) {
+        const w = 0.75 + 0.5 * (y - CURB - 4.2) / (top - CURB - 4.2);
+        ups.push({ x: WALK_X0 + 0.16 + r() * 0.2, y, z: cz + (r() - 0.5) * 1.4 * w, rot: (r() - 0.5) * 0.5, s: (1.0 + r() * 0.5) * (0.75 + w * 0.4) });
+        if (r() < 0.5) ups.push({ x: WALK_X0 + 0.14, y: y - 0.3, z: cz + (r() - 0.5) * 2.4 * w, rot: (r() - 0.5) * 0.5, s: 0.8 + r() * 0.4 });
+      }
+      sprays.push({ x: WALK_X0 + 0.3, y: CURB + 4.6, z: cz - 0.4, rot: (r() - 0.5) * 0.6, s: 1.1 + r() * 0.3 });
+      sprays.push({ x: WALK_X0 + 0.3, y: CURB + 4.5, z: cz + 0.45, rot: (r() - 0.5) * 0.6, s: 1.0 + r() * 0.3 });
+    }
   });
   for (let z = Z1; z > Z0; z -= 9 + r() * 10) {
     bushes.push({ x: PROM_X1 + 1.2 + r() * 8, y: CURB + 0.55, z, rot: r() * 6.28, s: 0.6 + r() * 0.5 });
@@ -192,6 +210,70 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
   many('clump', ups, { cast: false, chunk: 60, far: FL * 1.3 });
   many('spray', sprays, { cast: false, chunk: 50, far: FL });
   many('bush', bushes, { cast: false, chunk: 60, far: FL });
+
+  // ---- string lights over the cafes' terraces: garlands along the awnings' fronts, and across the terrace to posts at its edge,
+  // warm bulbs (the reference: every cafe under its strings of lights)
+  {
+    const bulbs = [], wire = [], posts = [];
+    const AX = WALK_X0 + 1.72, AY = CURB + 2.9, PX = WALK_X0 + 6.05, PY = CURB + 3.4;
+    const line = (a, b, n, s) => {
+      const pts = [];
+      for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        pts.push(new THREE.Vector3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - s * 4 * t * (1 - t), a.z + (b.z - a.z) * t));
+      }
+      for (let i = 0; i < n; i++) wire.push(pts[i], pts[i + 1]);
+      // (a bulb every 45 cm along it)
+      let acc = 0.2;
+      for (let i = 0; i < n; i++) {
+        const seg = pts[i].distanceTo(pts[i + 1]);
+        while (acc < seg) {
+          bulbs.push(pts[i].clone().lerp(pts[i + 1], acc / seg).add(new THREE.Vector3(0, -0.06, 0)));
+          acc += 0.45;
+        }
+        acc -= seg;
+      }
+    };
+    lots.forEach((lot) => {
+      if (!lot.cafe) return;
+      for (const sh of lot.shops || []) {
+        if (sh.lobby) continue;
+        const za = Math.min(sh.za, sh.zb) + 0.6, zb = Math.max(sh.za, sh.zb) - 0.6;
+        const nsp = Math.max(1, Math.round((zb - za) / 4.2));
+        for (let k = 0; k < nsp; k++) {
+          line(new THREE.Vector3(AX, AY, za + ((zb - za) * k) / nsp), new THREE.Vector3(AX, AY, za + ((zb - za) * (k + 1)) / nsp), 16, 0.22);
+        }
+        for (let z = zb; z > za - 0.01; z -= 5.4) {
+          posts.push(z);
+          line(new THREE.Vector3(AX, AY, z + 1.2), new THREE.Vector3(PX, PY, z), 14, 0.32);
+          colliders.push({ x: PX, z, r: 0.15 });
+        }
+      }
+    });
+    if (bulbs.length) {
+      const bg = new THREE.IcosahedronGeometry(0.06, 1);
+      const cc = new Float32Array(bg.attributes.position.count * 3);
+      for (let i = 0; i < cc.length; i += 3) { cc[i] = 1.0; cc[i + 1] = 0.66; cc[i + 2] = 0.34; }
+      bg.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+      const bm = new THREE.InstancedMesh(bg, neonMat(7.0), bulbs.length);
+      bulbs.forEach((p, i) => { m4.makeTranslation(p.x, p.y, p.z); bm.setMatrixAt(i, m4); });
+      bm.instanceMatrix.needsUpdate = true;
+      bm.computeBoundingSphere();
+      bm.layers.enable(MIRROR_LAYER);
+      scene.add(bm);
+      const wg = new THREE.BufferGeometry().setFromPoints(wire);
+      const wl = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: new THREE.Color(0.05, 0.035, 0.05) }));
+      scene.add(wl);
+      const pg = new THREE.CylinderGeometry(0.035, 0.05, PY - CURB + 0.15, 6);
+      pg.translate(0, (PY - CURB + 0.15) / 2, 0);
+      const pm = new THREE.InstancedMesh(pg, paint({ color: C(0.09, 0.07, 0.09), rough: 0.45, metal: 0.5, brush: false, key: 'pr-post' }), posts.length);
+      posts.forEach((z, i) => { m4.makeTranslation(PX, CURB, z); pm.setMatrixAt(i, m4); });
+      pm.instanceMatrix.needsUpdate = true;
+      pm.computeBoundingSphere();
+      pm.castShadow = true;
+      scene.add(pm);
+    }
+  }
 
   // ---- the promenade: benches facing the street, bins by them; hydrants at the hotels' curb
   const benches = [], bins = [], hyd = [];
@@ -257,7 +339,7 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
   const NL = Q.lampLights;
   const lights = [];
   for (let i = 0; i < NL; i++) {
-    const l = new THREE.PointLight(LOOK.lamp, LOOK.lampK, 16, 2);
+    const l = new THREE.PointLight(LOOK.lamp, LOOK.lampK, 22, 2);
     l.layers.enable(MIRROR_LAYER);
     l.castShadow = false;
     scene.add(l);
@@ -268,6 +350,8 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
   const tmp = new THREE.Vector3();
   return {
     groups,
+    // (the chairs, for the people sitting on them: the ones with cushions a little higher)
+    seats: chairs.map((c, i) => ({ ...c, cushion: i % 3 === 0 })),
     update(dt, t, cam) {
       spin.rotation.z = t * 0.035;
       for (let i = 0; i < 24; i++) {

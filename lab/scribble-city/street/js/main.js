@@ -57,25 +57,31 @@ let post = null;
 const texNames = {
   asphalt: 'tex/asphalt.jpg', asphaltN: 'tex/asphalt_n.jpg', walk: 'tex/walk.jpg', walkN: 'tex/walk_n.jpg',
   prom: 'tex/prom.jpg', promN: 'tex/prom_n.jpg', grass: 'tex/grass.jpg', sand: 'tex/sand.jpg', sandN: 'tex/sand_n.jpg',
-  waterN: 'tex/water_n.jpg', puddles: 'tex/puddles.png', brush: 'tex/brush.png', windows: 'tex/windows.jpg', sky: Q.sky,
+  waterN: 'tex/water_n.jpg', puddles: 'tex/puddles.png', brush: 'tex/brush.png', windows: 'tex/windows.jpg', sky: Q.sky, skyEnv: 'tex/sky_env.webp',
   frond: 'tex/frond.webp', bougain: 'tex/bougain.webp',
+  muralEye: 'tex/mural_eye.webp', muralSun: 'tex/mural_sun.webp', muralLetters: 'tex/mural_letters.webp', billboard: 'tex/billboard.webp',
+  gantry: 'tex/gantry.webp', chalk: 'tex/chalk.webp',
 };
-const modelNames = (qs.get('models') || 'street,palms,props,cars,hero').split(',').filter(Boolean);
+const modelNames = (qs.get('models') || 'street,palms,props,cars,hero,crowd').split(',').filter(Boolean);
 const total = Object.keys(texNames).length + modelNames.length + 3;
 let done = 0;
 const tick = (label) => setBar(++done / total, label);
 
+// (the pictures and models asked for under the page's own version, as the page's code is: a new version is never mixed with an
+// older visit's files)
+const V = new URL(import.meta.url).search;
+
 async function loadAll() {
   const tl = new THREE.TextureLoader();
   const tex = {};
-  await Promise.all(Object.entries(texNames).map(([k, url]) => tl.loadAsync(url).then((t) => {
+  await Promise.all(Object.entries(texNames).map(([k, url]) => tl.loadAsync(url + V).then((t) => {
     tex[k] = t;
     tick('מציירים את הרחוב…');
   })));
   const gl = new GLTFLoader();
   gl.setMeshoptDecoder(MeshoptDecoder);
   const models = {};
-  await Promise.all(modelNames.map((n) => gl.loadAsync(`models/${n}.glb`).then((g) => {
+  await Promise.all(modelNames.map((n) => gl.loadAsync(`models/${n}.glb${V}`).then((g) => {
     models[n] = g;
     tick('בונים את הבתים…');
   }).catch((e) => {
@@ -84,7 +90,7 @@ async function loadAll() {
   })));
   const json = async (url) => {
     try {
-      return await (await fetch(url)).json();
+      return await (await fetch(url + V)).json();
     } catch (e) {
       console.warn(url, e);
       return [];
@@ -122,7 +128,7 @@ async function boot() {
   sky.layers.enable(MIRROR_LAYER);
   scene.add(sky);
   tick('מדליקים את השקיעה…');
-  scene.environment = makeEnv(renderer, tex.sky);
+  scene.environment = makeEnv(renderer, tex.skyEnv);
   scene.environmentIntensity = LOOK.envK;
   // the sun, and the one shadow it casts, following the walker
   sun = new THREE.DirectionalLight(LOOK.sun, LOOK.sunK);

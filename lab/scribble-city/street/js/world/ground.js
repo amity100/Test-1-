@@ -70,7 +70,10 @@ const ROAD_LINES = /* glsl */ `
     // the parking stalls, a tick every 6.5 m
     float tick = (1.0 - smoothstep(0.05 - fz, 0.05 + fz, abs(fract(z / 6.5 + 0.5) - 0.5) * 6.5));
     float inPark = step(x, -0.5) * step(-2.6, x) + step(10.5, x) * step(x, 12.6);
-    wht = max(edge, tick * inPark);
+    // the lanes' dashes: 3 m of white, 6 m of none, between the two lanes each way
+    float dash = 1.0 - smoothstep(1.5 - fz, 1.5 + fz, abs(fract(z / 9.0) - 0.5) * 9.0);
+    float lanes = max(1.0 - smoothstep(0.06 - fx, 0.06 + fx, abs(x - 2.15)), 1.0 - smoothstep(0.06 - fx, 0.06 + fx, abs(x - 7.9)));
+    wht = max(max(edge, tick * inPark), lanes * dash);
   }
   // the crossings: bars along the road, 0.5 m wide, 0.5 m apart, 3 m long, at both sides of each cross street
   ${CROSS.map((c) => `{
@@ -85,9 +88,9 @@ const ROAD_LINES = /* glsl */ `
     wht = max(wht, bar2 * inX);
   }`).join('\n')}
   float wr = texture2D(uBrush, vWPos.xz * 0.31).r + texture2D(uBrush, vWPos.xz * 0.043 + 0.37).r * 0.6;
-  float wear = smoothstep(0.42, 0.75, wr);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.98, 0.62, 0.1), yel * wear);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.9, 0.88), wht * wear);
+  float wear = 0.35 + 0.65 * smoothstep(0.3, 0.62, wr);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.98, 0.66, 0.12), yel * wear);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.93, 0.92), wht * wear);
   // (paint is smoother than the stone)
   lineK = max(yel, wht) * wear;
 }

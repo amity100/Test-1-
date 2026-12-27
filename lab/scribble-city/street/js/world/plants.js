@@ -9,7 +9,8 @@ import { CROSS, PROM_X1, STREET_X0, STREET_X1, Z0, Z1, beachHeight, crossAt } fr
 
 const C = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 // the palms' slots: 0 bark, 1 ring, 2 the crown's heart, 3 coconut, 4 frond, 5 dead frond
-const PALM = { 0: C(0.7, 0.62, 0.54), 1: C(0.4, 0.32, 0.28), 2: C(0.5, 0.46, 0.24), 3: C(0.56, 0.42, 0.18), 4: C(1, 1, 1), 5: C(0.72, 0.6, 0.48) };
+// (dusk, the reference: the palms nearly dark against the sky, the sun through the fronds' edges)
+const PALM = { 0: C(0.6, 0.45, 0.36), 1: C(0.38, 0.28, 0.23), 2: C(0.44, 0.4, 0.2), 3: C(0.5, 0.36, 0.16), 4: C(0.86, 0.9, 0.76), 5: C(0.7, 0.6, 0.44) };
 
 // (the trunk's rings: a groove every 17 cm, darker, and the light turning across it)
 const RING_COLOR = /* glsl */ `
@@ -66,11 +67,11 @@ function places() {
   const out = [];
   const nearCross = (z, pad) => !!crossAt(z, pad);
   // the promenade's double row, the boulevard's own
-  for (let z = Z1 - 4; z > Z0 + 4; z -= 11 + r() * 3) {
+  for (let z = Z1 - 4; z > Z0 + 4; z -= 17 + r() * 6) {
     if (nearCross(z, 4)) continue;
     out.push([16.6 + (r() - 0.5) * 0.6, z, Math.floor(r() * 2), r() * 6.28, 0.95 + r() * 0.15]);
   }
-  for (let z = Z1 - 10; z > Z0 + 4; z -= 14 + r() * 6) {
+  for (let z = Z1 - 10; z > Z0 + 4; z -= 38 + r() * 24) {
     if (nearCross(z, 4)) continue;
     out.push([20.2 + (r() - 0.5) * 0.6, z, 2 + Math.floor(r() * 2), r() * 6.28, 0.9 + r() * 0.2]);
   }
@@ -80,9 +81,9 @@ function places() {
     out.push([STREET_X0 - 1.1, z, Math.floor(r() * 4), r() * 6.28, 0.85 + r() * 0.2]);
   }
   // the park: in groups of two and three
-  for (let z = Z1; z > Z0; z -= 18 + r() * 14) {
-    const gx = 24 + r() * 17, gz = z + (r() - 0.5) * 8;
-    const n = 1 + Math.floor(r() * 3);
+  for (let z = Z1; z > Z0; z -= 34 + r() * 22) {
+    const gx = 26 + r() * 15, gz = z + (r() - 0.5) * 8;
+    const n = 1 + Math.floor(r() * 2);
     for (let k = 0; k < n; k++) out.push([gx + (r() - 0.5) * 5, gz + (r() - 0.5) * 5, Math.floor(r() * 4), r() * 6.28, 0.8 + r() * 0.35]);
   }
   // over the dunes, leaning toward the sea
