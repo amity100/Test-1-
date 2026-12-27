@@ -14,6 +14,8 @@
 #   backup-r27   78562fd   the new look on the opening street, and the story's film as it was first made - before the film's
 #                           scenes are staged anew (ROADMAP 23). The film's own code as it was then:
 #                           git checkout 78562fd -- scribble-city/v5/js/game/prologue
+#   backup-r42   6d6025e   the game as the owner played it before the street's new look trial (street/): the site's lab/ copied as it
+#                           was (ROADMAP 29.25, the loading work), https://amity100.github.io/Test-1-/backup-r42/scribble-city/v5/?look=1
 #
 # The code itself back to such a commit, as a new commit on the working branch (also nothing
 # rewritten):  git checkout <commit> -- scribble-city && git commit -m "Back to <name>"

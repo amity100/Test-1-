@@ -11,7 +11,8 @@ tmp="$(mktemp -d)"
 trap 'cd "$root"; git worktree remove --force "$tmp" >/dev/null 2>&1 || true' EXIT
 git fetch -q origin gh-pages
 git worktree add -q --detach "$tmp" origin/gh-pages
-git -C "$tmp" rm -r -q --ignore-unmatch lab >/dev/null
+# (everything of the last trial goes, except the new main street's own trial beside it: tools/publish-street.sh puts that there)
+git -C "$tmp" ls-files -z lab | grep -zv '^lab/scribble-city/street/' | xargs -0 -r git -C "$tmp" rm -q --ignore-unmatch >/dev/null
 mkdir -p "$tmp/lab"
 # (only what the game itself reads: its own folder and the shared three.js beside it)
 git archive HEAD scribble-city/v5 scribble-city/js | tar -x -C "$tmp/lab"
