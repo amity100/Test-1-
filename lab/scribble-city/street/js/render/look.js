@@ -35,6 +35,9 @@ export const LOOK = {
   lightT: new THREE.Vector3(1.05, 0.98, 0.9),
   // (no brush filter over the picture: it smeared every edge into blots - the strokes are in the paint and the sky)
   paintK: 0.85,
+  // the pencil over everything: its shading strokes, and its lines
+  pencilK: 0.75,
+  inkK: 0.9,
   // the lamps: warm, and the light of the street at dusk
   lamp: new THREE.Color().setRGB(1.0, 0.64, 0.32, THREE.SRGBColorSpace),
   lampK: 30.0,

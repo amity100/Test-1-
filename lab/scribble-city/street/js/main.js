@@ -171,7 +171,9 @@ async function boot() {
     if (pitch !== undefined && !isNaN(pitch)) player.pitch = pitch;
     if (dist) player.dist = dist;
   }
-  post = new Post(renderer, { samples: Q.msaa, canvas: U.uBrush.value });
+  post = new Post(renderer, { samples: Q.msaa, canvas: U.uBrush.value, pencilFrac: Q.phone ? 0.011 : 0.0085 });
+  // (?pencil=0: the street without its pencil, to compare)
+  if (qs.get('pencil') === '0') post.final.uniforms.uPencilK.value = post.final.uniforms.uInkK.value = 0;
   resize();
   // every program built before the first frame is shown (no stall the first time a thing comes into view)
   player.update(0.016);

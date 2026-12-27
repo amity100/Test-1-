@@ -1,7 +1,10 @@
 // After the scene: the light that spills round everything bright (bloom: a chain of smaller and smaller pictures, then back up),
-// then one last pass that paints it - the strokes of a brush (a Kuwahara filter: each pixel takes the calmest of the four
-// patches round it, which is what turns a render into something painted), a thin coloured ink where one thing stands before
-// another (the game's drawn world), the film's curve, the colour grade, the corners, the canvas.
+// then one last pass that paints it and draws it - the strokes of a brush (a Kuwahara filter: each pixel takes the calmest of the
+// four patches round it, which is what turns a render into something painted), then the pencil over everything (the owner, 27.12:
+// the whole city as if someone drew it, wonderfully, in pencil - and as real as a new AAA game): strokes laid on each surface in
+// its own plane, found again from the depth (so they stay on the wall as the camera moves), closer and crossed the darker it is;
+// lines where one thing stands before another and where a surface turns, gone over twice as a hand does; then the film's curve,
+// the colour grade, the corners, the canvas.
 import * as THREE from 'three';
 import { LOOK } from './look.js';
 
@@ -82,6 +85,10 @@ uniform float uFar;
 uniform float uTime;
 uniform vec3 uShadowT;
 uniform vec3 uLightT;
+uniform mat4 uProjInv;
+uniform mat4 uCamWorld;
+uniform float uPencilK;
+uniform float uPencilPx;
 varying vec2 vUv;
 
 float linZ(float d) { return uNear * uFar / (uFar - d * (uFar - uNear)); }
@@ -94,6 +101,62 @@ vec3 toSRGB(vec3 c) {
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float hash11(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+vec3 worldAt(vec2 uv, float d) {
+  vec4 p = uProjInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+  return (uCamWorld * vec4(p.xyz / p.w, 1.0)).xyz;
+}
+
+// how strongly a line is drawn at uv: where one thing stands before another (a gap in the depth, against the depth round it), and
+// where a surface turns (the depth buffer is flat across any plane, so its second difference against its first finds the corners)
+float edgeAt(vec2 uv) {
+  float d0 = texture2D(tDepth, uv).r;
+  float dr = texture2D(tDepth, uv + vec2(texel.x, 0.0)).r;
+  float dl = texture2D(tDepth, uv - vec2(texel.x, 0.0)).r;
+  float du = texture2D(tDepth, uv + vec2(0.0, texel.y)).r;
+  float dd = texture2D(tDepth, uv - vec2(0.0, texel.y)).r;
+  float z0 = linZ(d0);
+  float ex = abs(linZ(dr) + linZ(dl) - 2.0 * z0), ey = abs(linZ(du) + linZ(dd) - 2.0 * z0);
+  float gap = smoothstep(0.03, 0.1, max(ex, ey) / max(z0, 0.5)) * (1.0 - smoothstep(500.0, 2600.0, z0));
+  float sx = abs(dr + dl - 2.0 * d0), sy = abs(du + dd - 2.0 * d0);
+  float c = max(sx / (abs(dr - dl) + 1e-9), sy / (abs(du - dd) + 1e-9));
+  // (only where the turn is well above the depth buffer's own steps, and not far off, where those steps are all there is)
+  float crease = smoothstep(0.22, 0.6, c) * smoothstep(3e-7, 1.5e-6, max(sx, sy)) * (1.0 - smoothstep(60.0, 260.0, z0));
+  return max(gap, crease * 0.85) * step(d0, 0.99999);
+}
+
+// one set of a pencil's strokes over a surface: parallel lines at angle ang in the surface's own plane (p, in metres; axp and ayp
+// what one pixel across and one up cover of it), as far apart on the screen as uPencilPx however far off the wall is - the set
+// doubles its spacing as it recedes, every other line fading out on the way (so nothing crawls); each line wavering a little as
+// a hand does, broken into strokes a metre or so long that taper at both ends, pressed harder in places
+float strokes(vec2 p, vec2 axp, vec2 ayp, float ang, float seed, float off, float lenK) {
+  vec2 dir = vec2(cos(ang), sin(ang)), nr = vec2(-dir.y, dir.x);
+  float fpn = max(length(vec2(dot(nr, axp), dot(nr, ayp))), 1e-6);
+  float lv = log2(fpn * uPencilPx / 0.02);
+  float L = floor(lv), fL = lv - L;
+  float s = 0.02 * exp2(L);
+  float v = dot(p, dir);
+  float u = dot(p, nr) / s + off;
+  // (each line wavers its own way)
+  float h0 = hash11(floor(u + 0.5) * s * 7.31 + seed * 17.0);
+  u += sin(v * 1.3 + h0 * 6.28) * 0.14 + sin(v * 3.9 + h0 * 19.0) * 0.05;
+  float k = floor(u + 0.5);
+  float dpx = abs(u - k) * s / fpn;
+  float h = hash11(k * s * 7.31 + seed * 17.0);
+  float w = mod(k, 2.0) > 0.5 ? 1.0 - fL : 1.0;
+  // the strokes along it: 35 to 90 cm, a gap between, staggered from the next line's, each pressed its own way
+  float sv = v / ((0.35 + 0.55 * h) * lenK) + h * 5.3;
+  float g = fract(sv);
+  float taper = smoothstep(0.0, 0.12, g) * smoothstep(0.8, 0.6, g);
+  float press = 0.45 + 0.55 * hash11(floor(sv) * 3.17 + h * 41.0);
+  float width = 0.4 + 0.7 * press;
+  return (1.0 - smoothstep(width - 0.5, width + 0.5, dpx)) * w * taper * press;
+}
 
 void main() {
   vec2 uv = vUv;
@@ -130,16 +193,45 @@ void main() {
   }
   vec3 col = cc / max(1.0 - cc, vec3(1e-3));
 
-  // ---- ink, where one thing stands before another
-  float zr = linZ(texture2D(tDepth, uv + vec2(texel.x, 0.0)).r);
-  float zl = linZ(texture2D(tDepth, uv - vec2(texel.x, 0.0)).r);
-  float zu = linZ(texture2D(tDepth, uv + vec2(0.0, texel.y)).r);
-  float zd = linZ(texture2D(tDepth, uv - vec2(0.0, texel.y)).r);
-  // (a gap against the depth around, not across a slope: the second difference)
-  float ex = abs(zr + zl - 2.0 * z0), ey = abs(zu + zd - 2.0 * z0);
-  float e = max(ex, ey) / max(z0, 0.5);
-  float ink = smoothstep(0.035, 0.12, e) * (1.0 - smoothstep(25.0, 140.0, z0)) * step(d0, 0.99999);
-  vec3 inkCol = vec3(0.2, 0.09, 0.24) * (0.45 + 0.55 * comp(col));
+  // ---- the pencil's shading: the surface found again from the depth (its place in the world, and which way it faces, from the
+  // pixel and its nearer neighbours), the strokes laid in its plane - one set where it is in half shade, crossed where darker,
+  // crossed again in the deepest shade; a warm pencil between them in the light
+  if (uPencilK > 0.001 && d0 < 0.99999) {
+    vec2 tx = vec2(texel.x, 0.0), ty = vec2(0.0, texel.y);
+    vec3 P = worldAt(uv, d0);
+    vec3 Pr = worldAt(uv + tx, texture2D(tDepth, uv + tx).r), Pl = worldAt(uv - tx, texture2D(tDepth, uv - tx).r);
+    vec3 Pu = worldAt(uv + ty, texture2D(tDepth, uv + ty).r), Pd = worldAt(uv - ty, texture2D(tDepth, uv - ty).r);
+    vec3 ax = length(Pr - P) < length(P - Pl) ? Pr - P : P - Pl;
+    vec3 ay = length(Pu - P) < length(P - Pd) ? Pu - P : P - Pd;
+    vec3 an = abs(normalize(cross(ax, ay)));
+    vec2 pp, axp, ayp;
+    bool floorP = an.y > max(an.x, an.z);
+    // (on the ground the strokes are long: short ones, foreshortened, read as paving)
+    float lenK = floorP ? 3.2 : 1.0;
+    if (floorP) { pp = P.xz; axp = ax.xz; ayp = ay.xz; }
+    else if (an.x > an.z) { pp = P.zy; axp = ax.zy; ayp = ay.zy; }
+    else { pp = P.xy; axp = ax.xy; ayp = ay.xy; }
+    float lum = dot(col, vec3(0.2126, 0.7152, 0.0722)) * uExposure;
+    float tone = 1.0 - exp(-lum * 2.0);
+    float fade = (1.0 - smoothstep(260.0, 900.0, z0)) * uPencilK;
+    float c1 = strokes(pp, axp, ayp, 0.95, 1.0, 0.0, lenK) * smoothstep(0.5, 0.25, tone);
+    float c2 = strokes(pp, axp, ayp, -0.62, 7.3, 0.0, lenK) * smoothstep(0.26, 0.1, tone);
+    float c3 = strokes(pp, axp, ayp, 0.2, 3.7, 0.0, lenK) * smoothstep(0.1, 0.02, tone);
+    // (the ground drawn lighter: the wet street is its reflections more than its stone)
+    float dark = (1.0 - (1.0 - c1) * (1.0 - c2) * (1.0 - c3)) * (floorP ? 0.45 : 1.0);
+    col = mix(col, col * vec3(0.3, 0.26, 0.55), clamp(dark * fade, 0.0, 1.0));
+    float lt = strokes(pp, axp, ayp, 0.95, 1.0, 0.5, lenK) * smoothstep(0.5, 0.85, tone);
+    col += col * vec3(0.45, 0.25, 0.05) * lt * fade * 0.6;
+  }
+
+  // ---- the pencil's lines: where one thing stands before another, and where a surface turns - gone over twice, the second time
+  // a little off the first, pressed harder in places
+  float e1 = edgeAt(uv);
+  vec2 jit = (vec2(vnoise(uv * res / 31.0), vnoise(uv * res / 31.0 + 7.7)) - 0.5) * 2.4 * texel;
+  float e2 = edgeAt(uv + jit);
+  float press = 0.55 + 0.45 * vnoise(uv * res / 7.0 + 3.1);
+  float ink = max(e1, e2 * 0.7) * press;
+  vec3 inkCol = vec3(0.16, 0.08, 0.22) * (0.4 + 0.6 * comp(col));
   col = mix(col, inkCol, ink * uInkK);
 
   // ---- the light that spills
@@ -219,7 +311,11 @@ export class Post {
       uSat: { value: LOOK.sat },
       uContrast: { value: LOOK.contrast },
       uPaintK: { value: LOOK.paintK },
-      uInkK: { value: 0.6 },
+      uInkK: { value: LOOK.inkK },
+      uProjInv: { value: new THREE.Matrix4() },
+      uCamWorld: { value: new THREE.Matrix4() },
+      uPencilK: { value: LOOK.pencilK },
+      uPencilPx: { value: 4.6 },
       uNear: { value: 0.1 },
       uFar: { value: 5000 },
       uTime: { value: 0 },
@@ -228,6 +324,8 @@ export class Post {
     });
     this.w = 2;
     this.h = 2;
+    // (the pencil's strokes as far apart as this much of the picture's height: wider on a phone's small screen)
+    this.pencilFrac = opts.pencilFrac || 0.0064;
   }
 
   setSize(w, h) {
@@ -242,6 +340,7 @@ export class Post {
     }
     this.final.uniforms.texel.value.set(1 / w, 1 / h);
     this.final.uniforms.res.value.set(w, h);
+    this.final.uniforms.uPencilPx.value = Math.max(2.6, h * this.pencilFrac);
   }
 
   blit(mat, target) {
@@ -277,6 +376,8 @@ export class Post {
     const u = this.final.uniforms;
     u.uNear.value = camera.near;
     u.uFar.value = camera.far;
+    u.uProjInv.value.copy(camera.projectionMatrixInverse);
+    u.uCamWorld.value.copy(camera.matrixWorld);
     u.uTime.value = time;
     this.blit(this.final, null);
   }

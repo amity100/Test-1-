@@ -262,15 +262,25 @@ const FRAG_FINAL = /* glsl */ `
     vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
     muv += wn.xz * mix(0.05, 0.012, wWater) * vec2(1.0, 0.6);
     muv = clamp(muv, vec2(0.001), vec2(0.999));
-    float lod = mix(uMirrorLod * 0.62, 0.6, wWater);
+    #ifdef ROAD_LINES
+      // (the road wet all over, as the reference has it: the city in it nearly as sharp as in the water, drawn out longer)
+      float lod = mix(uMirrorLod * 0.36, 0.6, wWater);
+      float st = mix(0.05, 0.012, wWater);
+    #else
+      float lod = mix(uMirrorLod * 0.62, 0.6, wWater);
+      float st = mix(0.035, 0.012, wWater);
+    #endif
     // drawn out along the street, as the lights on a wet road are: taps up and down the picture
-    float st = mix(0.035, 0.012, wWater);
     vec3 refl = textureLod(uMirror, muv, lod).rgb * 0.3;
     refl += textureLod(uMirror, muv + vec2(0.0, st), lod).rgb * 0.2;
     refl += textureLod(uMirror, muv - vec2(0.0, st), lod).rgb * 0.2;
     refl += textureLod(uMirror, muv + vec2(0.0, st * 2.2), lod + 0.5).rgb * 0.15;
     refl += textureLod(uMirror, muv - vec2(0.0, st * 2.2), lod + 0.5).rgb * 0.15;
-    float amt = F * mix(wDamp * 0.85, 1.0, wWater);
+    #ifdef ROAD_LINES
+      float amt = min(F * 1.25, 0.95) * mix(wDamp, 1.0, wWater);
+    #else
+      float amt = F * mix(wDamp * 0.85, 1.0, wWater);
+    #endif
     #ifdef ROAD_LINES
       // (the painted lines stand out of the wet: the paint is lighter than the asphalt, and the water runs off it)
       amt *= 1.0 - lineK * 0.7 * (1.0 - wWater * 0.6);
