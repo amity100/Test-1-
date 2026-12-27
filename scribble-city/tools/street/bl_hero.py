@@ -150,7 +150,7 @@ def body_slot(p):
     if ax < 0.16 and y > 0.0 and z < 1.52:
         w = opening_w(z)
         if ax < w:
-            if z > 1.42 and ax < (z - 1.42) * 0.62:
+            if z > 1.44 and ax < (z - 1.44) * 0.46:
                 return SKIN
             return SHIRT
         if ax < w + 0.011:
