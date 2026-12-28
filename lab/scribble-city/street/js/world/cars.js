@@ -249,6 +249,9 @@ export function buildCars(scene, gltf, meta, colliders, Q, tex = {}) {
   const LANES = [{ x: LANE_S, dir: -1 }, { x: LANE_N, dir: 1 }];
   const movers = [];
   const plan = [['gt', 0, 0, -40], ['sedan', 1, 1, -160], ['conv', 0, 0, -110], ['gt', 2, 1, -300], ['sedan', 3, 0, -380], ['conv', 1, 1, 80]];
+  // (a busier street, as the reference's: more of them between, both ways - fewer on a phone)
+  const more = [['sedan', 2, 0, -205], ['conv', 2, 1, -60], ['gt', 1, 0, -290], ['sedan', 0, 1, -235], ['conv', 3, 0, 40], ['gt', 3, 1, -400]];
+  plan.push(...(Q && Q.phone ? more.slice(0, 2) : more));
   function carGroup(model, j, lit) {
     const P = parts(model, j, lit);
     const md = meta[model];
@@ -344,6 +347,8 @@ export function buildCars(scene, gltf, meta, colliders, Q, tex = {}) {
   }
   const api = {
     fx: null,
+    // (the moving ones, for the people waiting at a crossing: world/crowd.js)
+    movers,
     pick(ray) {
       let best = null;
       const test = (x, z, rot, len, ref) => {
