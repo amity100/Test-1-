@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Beyond the Outline - הרחוב הראשי, ניסיון</title>
+<link rel="stylesheet" href="css/street.css">
+<script type="importmap">
+{ "imports": { "three": "../js/vendor/three.module.min.js", "three/addons/": "./js/lib/" } }
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="load">
+  <div class="card">
+    <div class="name">Beyond the Outline</div>
+    <div class="sub">הרחוב הראשי · ניסיון של מראה חדש</div>
+    <div class="bar"><i id="barFill"></i></div>
+    <div class="step" id="step">טוען…</div>
+    <button id="go" hidden>להיכנס לרחוב</button>
+  </div>
+</div>
+<div id="hint" hidden>
+  <span class="desk">WASD / חצים: ללכת · Shift: לרוץ · עכבר: להסתכל · E: לצייר · F ליד מכונית: לנהוג · H: להסתיר</span>
+  <span class="touch">צד שמאל: ללכת · צד ימין: להסתכל · העיפרון: לצייר · ליד מכונית: לנהוג</span>
+</div>
+<div id="fps" hidden></div>
+<div id="stick" hidden><i></i></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
