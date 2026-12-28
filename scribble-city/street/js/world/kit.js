@@ -45,7 +45,9 @@ const LEAF_GLOW = /* glsl */ `
   vec3 Vd = normalize(vWPos - cameraPosition);
   float bk = pow(clamp(dot(Vd, uSunDir), 0.0, 1.0), 3.0);
   outgoingLight += diffuseColor.rgb * uSunCol * bk * 0.5;
-  outgoingLight += diffuseColor.rgb * vec3(0.1, 0.035, 0.09);
+  // (the bracts glow as the reference paints them - hot pink even in the shade; the leaves among them stay as they are)
+  float pink = smoothstep(0.05, 0.35, diffuseColor.r - diffuseColor.g);
+  outgoingLight += diffuseColor.rgb * mix(vec3(0.1, 0.035, 0.09), vec3(0.4, 0.11, 0.28), pink);
 }
 `;
 

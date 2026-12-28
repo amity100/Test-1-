@@ -83,11 +83,15 @@ def pnoise(shape_y, shape_x, cyc_x, cyc_y, seed, octaves=3):
 
 # ---- the colour each place is painted in: an index into the colours above
 front = np.cos(daz) * 0.5 + 0.5
-T = 0.7 - 0.72 * e ** 0.6 + 0.06 * (front - 0.5)
+T = 0.665 - 0.72 * e ** 0.6 + 0.06 * (front - 0.5)
 T += 0.3 * np.exp(-(ang / 0.07) ** 2) + 0.13 * np.exp(-(ang / 0.22) ** 2) + 0.05 * np.exp(-(ang / 0.8) ** 2)
 # banks of colour along the flow, as the reference's: a rose stream, a blue one beside it
 bank = pnoise(HC, W, 10, 6, 7)
 T += 0.11 * bank * (1 - np.exp(-(ang / 0.12) ** 2))
+# (and the reference's great bands across the whole sky: a broad stream of hot pink, a broad one of blue-violet above it, laid
+# slanting with the wind - the sky's big shapes, under all the strokes)
+bank2 = pnoise(HC, W, 4, 3, 8, 2)
+T += 0.2 * np.minimum(bank2, 0.5) * (1 - np.exp(-(ang / 0.16) ** 2)) * np.clip(e * 3.0, 0, 1)
 T = np.clip(T, 0, 1).astype(np.float32)
 
 # ---- the clouds: puffs here and there, low over the sea and up in the evening's middle
@@ -147,7 +151,7 @@ SIN = np.sin(FLOW)
 # ---- the ground the strokes are laid over: the colours, softened
 canvas = pal(T + 0.03 * pnoise(HC, W, 60, 30, 5, 2))
 canvas = cv2.GaussianBlur(canvas, (0, 0), 4 * S).astype(np.float32)
-cloud_col = pal(np.clip(T + 0.2, 0, 1)) * 0.6 + np.array([255, 230, 205], np.float32) * 0.4
+cloud_col = pal(np.clip(T + 0.14, 0, 1)) * 0.72 + np.array([255, 230, 205], np.float32) * 0.28
 canvas = canvas * (1 - cloud[..., None] * 0.7) + cloud_col * cloud[..., None] * 0.7
 del cloud_col
 
@@ -226,7 +230,7 @@ def main_colour(jit, acc_p, acc_amt):
         t = t + np.where(acc, np.where(rng.random(n) < 0.5, 1, -1) * acc_amt * rng.uniform(0.6, 1.3, n), 0)
         c = pal(t)
         # (blue among the pink and violet: the reference's sky is never one colour in a place)
-        blue = (rng.random(n) < 0.24 * np.clip(1.4 - at(T, px, py) * 1.6, 0, 1))[:, None]
+        blue = (rng.random(n) < 0.1 * np.clip(1.4 - at(T, px, py) * 1.6, 0, 1))[:, None]
         deep = rng.random((n, 1))
         bc = np.array([104, 122, 236], np.float32) * (1 - deep) + np.array([58, 62, 178], np.float32) * deep
         c = np.where(blue, bc * rng.uniform(0.8, 1.1, (n, 1)), c)
@@ -244,7 +248,7 @@ def light_colour(px, py):
     hi = np.where((t0 > 0.62)[:, None], np.where((r < 0.6)[:, None], [[255, 232, 160]], [[255, 186, 206]]),
                   np.where((t0 > 0.42)[:, None], np.where((r < 0.55)[:, None], [[255, 170, 214]], [[150, 176, 255]]),
                            np.where((r < 0.6)[:, None], [[132, 156, 250]], [[214, 132, 226]])))
-    return hi * 0.55 + pal(t0) * 0.45
+    return hi * 0.66 + pal(t0) * 0.34
 
 
 def dark_colour(px, py):
@@ -254,11 +258,11 @@ def dark_colour(px, py):
 
 # the under-painting: broad, soft; then the main strokes, fine and many; then darks between them, then the light ones on top
 # (a loaded brush, as the owner's picture is painted: each stroke a hand's width on the screen, its bristles showing in it)
-strokes(int(14000 * S), 120, 300, 10, 18, 0.35, main_colour(0.03, 0.12, 0.14), step=3.0, bristles=(4, 7))
-strokes(int(42000 * S), 70, 220, 6.0, 12.0, 0.6, main_colour(0.05, 0.34, 0.22), step=2.5, bristles=(3, 6))
-strokes(int(16000 * S), 50, 160, 2.5, 5.0, 0.75, dark_colour, bristles=(2, 3))
-strokes(int(30000 * S), 40, 160, 3.5, 8.0, 0.8, main_colour(0.06, 0.42, 0.26), bristles=(2, 5))
-strokes(int(14000 * S), 25, 90, 2.2, 5.0, 0.85, light_colour, bristles=(1, 3))
+strokes(int(14000 * S), 140, 360, 10, 18, 0.35, main_colour(0.025, 0.08, 0.12), step=3.0, bristles=(4, 7))
+strokes(int(32000 * S), 110, 320, 8.0, 15.0, 0.6, main_colour(0.035, 0.14, 0.16), step=2.5, bristles=(3, 6))
+strokes(int(14000 * S), 60, 200, 2.5, 5.0, 0.75, dark_colour, bristles=(2, 3))
+strokes(int(20000 * S), 70, 220, 4.5, 10.0, 0.8, main_colour(0.04, 0.2, 0.2), bristles=(2, 5))
+strokes(int(6000 * S), 30, 110, 2.2, 5.0, 0.85, light_colour, bristles=(1, 3))
 
 # the clouds: short light strokes inside them, and their edge drawn round in a darker line, broken here and there
 def in_cloud(n):

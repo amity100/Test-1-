@@ -127,6 +127,15 @@ export function buildSkyline(scene) {
     const near = Math.exp(-Math.pow((x + 30) / 70, 2));
     tower(x, z, w, d, 80 + r() * 100 + near * (80 + r() * 140));
   }
+  // (the reference's downtown is near: a crowd of tall towers right where the street ends, both sides of its line, the sun among
+  // them - closer than the rest, so they stand big over the boulevard's end)
+  for (let i = 0; i < 16; i++) {
+    const w = 20 + r() * 22, d = 20 + r() * 22;
+    const left = i % 3 !== 2;
+    const x = left ? -18 - w / 2 - Math.pow(r(), 1.6) * 70 : 28 + w / 2 + Math.pow(r(), 1.6) * 60;
+    const z = -640 - r() * 420;
+    tower(x, z, w, d, 110 + r() * 90 + (left ? r() * 120 : r() * 60));
+  }
   for (let i = 0; i < 40; i++) {
     const w = 18 + r() * 34, d = 18 + r() * 34;
     const x = -150 - Math.pow(r(), 0.8) * 320;

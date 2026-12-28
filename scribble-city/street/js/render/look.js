@@ -34,7 +34,7 @@ export const LOOK = {
   sat: 1.0,
   contrast: 1.04,
   lift: new THREE.Vector3(0.0016, 0.001, 0.0018),
-  skySat: 1.18,
+  skySat: 1.3,
   // (the reference's shadows: plum and rose, the light gold)
   shadowT: new THREE.Vector3(1.0, 0.86, 1.04),
   lightT: new THREE.Vector3(1.07, 1.0, 0.86),

@@ -541,10 +541,15 @@ export function buildCars(scene, gltf, meta, colliders, Q, tex = {}) {
           const ahead = (o.g.position.z - z) * L.dir;
           if (ahead > 0 && ahead < 14) want = Math.min(want, Math.max(0, (ahead - 7) * 1.2));
         }
+        let playerAhead = false;
         if (player) {
           const px = player.pos.x, pz = player.pos.z;
           const ahead = (pz - z) * L.dir;
-          if (Math.abs(px - L.x) < 2.2 && ahead > 0 && ahead < 16) want = Math.min(want, Math.max(0, (ahead - 5) * 1.0));
+          if (Math.abs(px - L.x) < 2.2 && ahead > 0 && ahead < 16) {
+            want = Math.min(want, Math.max(0, (ahead - 5) * 1.0));
+            // (stood in front of it: it waits, and lets him know)
+            if (ahead < 10) playerAhead = true;
+          }
         }
         // (and for the people who have run out into the road)
         if (api.peds) {
@@ -566,7 +571,7 @@ export function buildCars(scene, gltf, meta, colliders, Q, tex = {}) {
         }
         if (c.wreck) want = 0;
         c.honkT -= dt;
-        if (blockedAhead && c.v < 0.5 && c.honkT <= 0 && !c.wreck) {
+        if ((blockedAhead || playerAhead) && c.v < 0.5 && c.honkT <= 0 && !c.wreck) {
           c.honkT = 3 + Math.random() * 5;
           if (cam && cam.position.distanceToSquared(c.g.position) < 60 * 60) sfx.honk(0.9 + Math.random() * 0.25);
         }

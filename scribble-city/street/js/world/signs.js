@@ -2,6 +2,7 @@
 // over their lower neighbours, billboards on the beach, the green sign across the road, the cafes' chalkboards on the sidewalk.
 import * as THREE from 'three';
 import { paint } from '../render/mats.js';
+import { neonMat } from './kit.js';
 import { MIRROR_LAYER } from '../render/mirror.js';
 import { CURB, STREET_X0, STREET_X1, WALK_X0, beachHeight } from './layout.js';
 
@@ -165,6 +166,48 @@ export function buildSigns(scene, tex, lots, colliders, Q) {
     }
     g.traverse((o) => o.layers.enable(MIRROR_LAYER));
     group.add(g);
+  }
+
+  // ---- neon over the cafes, as the reference has its pink crown over the terrace: a crown over one, a heart over the next - each a
+  // glass tube bent to the shape, glowing, on the front over the awning (and in the wet street's reflection)
+  {
+    const shapes = {
+      crown: [[-0.9, 0], [0.9, 0], [1.05, 0.95], [0.5, 0.45], [0, 1.15], [-0.5, 0.45], [-1.05, 0.95], [-0.9, 0]],
+      heart: Array.from({ length: 33 }, (_, k) => {
+        const t = (k / 32) * Math.PI * 2;
+        return [0.06 * 16 * Math.pow(Math.sin(t), 3), 0.06 * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) + 0.6];
+      }),
+    };
+    const COLS = { crown: [1.0, 0.22, 0.62], heart: [1.0, 0.3, 0.42] };
+    const nm = neonMat(3.4);
+    let n = 0;
+    lots.forEach((lot, li) => {
+      if (!lot.cafe) return;
+      for (const sh of lot.shops || []) {
+        if (sh.lobby) continue;
+        const kind = n++ % 2 ? 'heart' : 'crown';
+        const zc = (sh.za + sh.zb) / 2 + (n % 3 - 1) * 2.5;
+        // (out from the front, as a blade sign is: seen face on from down the street)
+        const S = 1.2;
+        const pts = shapes[kind].map(([u, v]) => new THREE.Vector3(WALK_X0 + 0.45 + (u + 1.05) * S * 0.62, CURB + 4.7 + v * S, zc));
+        const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', kind === 'crown' ? 0.05 : 0.5);
+        const g = new THREE.TubeGeometry(curve, kind === 'crown' ? 64 : 80, 0.045, 6, false);
+        const c = COLS[kind];
+        const cc = new Float32Array(g.attributes.position.count * 3);
+        for (let k = 0; k < cc.length; k += 3) { cc[k] = c[0]; cc[k + 1] = c[1]; cc[k + 2] = c[2]; }
+        g.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+        const m = new THREE.Mesh(g, nm);
+        m.layers.enable(MIRROR_LAYER);
+        group.add(m);
+        // (goes with its house: world/edit.js)
+        m.matrixAutoUpdate = false;
+        m.updateMatrix();
+        g.computeBoundingBox();
+        const ctr = new THREE.Vector3();
+        g.boundingBox.getCenter(ctr);
+        out.murals.push({ mesh: m, lot: li, c: ctr, top: g.boundingBox.max.y });
+      }
+    });
   }
 
   // ---- the cafes' chalkboards: an A-frame on the sidewalk at the end of each terrace, its face toward the people walking

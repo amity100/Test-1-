@@ -259,6 +259,8 @@ void main() {
   lite = lite / (1.0 + max(lite - vec3(0.75), vec3(0.0)) * 0.8);
   float lla = dot(lite, vec3(0.2126, 0.7152, 0.0722));
   lite = mix(vec3(lla), lite, uSkySat);
+  // (the reference's sky is laid in strong contrasts: its deep violets deeper, its lights as they are)
+  lite = pow(max(lite, vec3(0.0)), vec3(1.14)) * 1.07;
   col = mix(col, clamp(lite, 0.0, 1.0), farK);
   // the corners: a violet dusk round the edge of the picture
   vec2 q = uv - 0.5;
