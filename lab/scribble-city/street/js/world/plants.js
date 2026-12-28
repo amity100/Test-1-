@@ -209,6 +209,16 @@ export function buildPalms(scene, gltf, info, tex, colliders) {
       }
       return best;
     },
+    // the palms standing within R of a point
+    near(x, z, R) {
+      const out = [];
+      for (let i = 0; i < list.length; i++) {
+        if (gone[i]) continue;
+        const dx = list[i][0] - x, dz = list[i][1] - z;
+        if (dx * dx + dz * dz < R * R) out.push(i);
+      }
+      return out;
+    },
     erase(hit, fx) {
       const i = hit.i;
       if (gone[i]) return false;

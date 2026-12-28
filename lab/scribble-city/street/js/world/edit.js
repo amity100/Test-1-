@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { paint, physical, U } from '../render/mats.js';
 import { MIRROR_LAYER } from '../render/mirror.js';
-import { WALK_X0, CURB, Z0, Z1, groundHeight, OPEN, crossAt } from './layout.js';
+import { WALK_X0, CURB, Z0, Z1, groundHeight, OPEN, crossAt, blocked, PROM_X1, PIER } from './layout.js';
 import { sfx } from '../core/sfx.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -94,6 +94,7 @@ uniform vec3 uSize;
 uniform float uWin;
 uniform float uSeed;
 uniform vec3 uInk;
+uniform float uBall;
 float dEdge = 0.0;
 float dWin = 0.0;
 float dLit = 0.0;
@@ -105,6 +106,16 @@ const DRAWN_COLOR = /* glsl */ `
   float bn = oNoise(vRest * vec3(1.1, 0.5, 1.1) + 3.1) * 1.4;
   if (vRest.y > bH + bn) discard;
   dEdge = smoothstep(1.1, 0.0, (bH + bn) - vRest.y) * step(uBuild, 0.999);
+  if (uBall > 0.5) {
+    // (a ball: its seams drawn in ink - two round it one way, one the other, as a ball is drawn - so that it is seen to roll)
+    float R = uSize.y * 0.5;
+    vec3 bp = (vRest - vec3(0.0, R, 0.0)) / R;
+    float lw = 0.035;
+    float seam = 1.0 - smoothstep(lw * 0.5, lw, abs(bp.x));
+    seam = max(seam, 1.0 - smoothstep(lw * 0.5, lw, abs(bp.y + 0.35 * sin(atan(bp.z, bp.x) * 2.0))));
+    float shade = 0.92 + 0.08 * oNoise(vRest * (3.0 / max(R, 0.5)));
+    diffuseColor.rgb = mix(diffuseColor.rgb * shade, vec3(0.06, 0.045, 0.07), seam * 0.85);
+  }
   if (uWin > 0.5 && abs(fn.y) < 0.45) {
     float hx = abs(fn.z) > abs(fn.x) ? vRest.x : vRest.z;
     float fl = floor(vRest.y / 3.3);
@@ -921,6 +932,7 @@ export function buildEditor(scene, ctx) {
       uWin: { value: win ? 1 : 0 },
       uSeed: { value: (seedN++ * 0.6180339) % 1 },
       uInk: { value: ink },
+      uBall: { value: 0 },
     });
     return paint({
       color, rough: 0.68, side: THREE.DoubleSide, defines: ['OPENED', 'DRAWN'], uniforms: own,
@@ -1057,6 +1069,209 @@ export function buildEditor(scene, ctx) {
       const L = S.L;
       if (box.min.x < WALK_X0 - 0.5 && box.max.x > WALK_X0 - L.D && box.max.z > L.z0 + 1 && box.min.z < L.z1 - 1) eraseLot(S.i);
     }
+  }
+
+  // ---- a circle drawn: a ball, as big as it was drawn. It rolls away from the eye down the street - the cars it goes over crushed,
+  // the palms in its way knocked down, a house it runs into brought down if it is big enough, the people in its way running from
+  // it - slows as it goes, and stays where it stops (to be rubbed out, or cut in two, like anything drawn)
+  const ONE = new THREE.Vector3(1, 1, 1), _bv = new THREE.Vector3(), _bt = new THREE.Matrix4(), _bq = new THREE.Quaternion();
+  const _bax = new THREE.Vector3(), _bbox = new THREE.Box3();
+  function createBall(foot, r, opts) {
+    r = THREE.MathUtils.clamp(r, 0.4, 14);
+    const geo = new THREE.SphereGeometry(r, 48, 30);
+    geo.translate(0, r, 0);
+    const uni = openUniforms(new THREE.Matrix4());
+    uni.uSpanY.value.set(0, 2 * r + 1);
+    const mat = drawnMaterial(opts.color, uni, new THREE.Vector3(2 * r, 2 * r, 2 * r), false);
+    uni.uBall.value = 1;
+    // (polished, as a ball drawn hard and shaded is: the sky's light on it, so that it reads against the street at dusk)
+    mat.roughness = 0.36;
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.matrixAutoUpdate = false;
+    mesh.matrixWorldAutoUpdate = false;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.layers.enable(MIRROR_LAYER);
+    mesh.customDepthMaterial = openDepth(uni);
+    mesh.userData.rest = new THREE.Matrix4();
+    mesh.userData.uni = uni;
+    root.add(mesh);
+    geo.computeBoundingBox();
+    const M = new THREE.Matrix4();
+    const S = {
+      mesh, geo, M, uni, w: 2 * r, h: 2 * r, T: 2 * r, minU: -r, maxU: r, color: opts.color, colliders: [], phase: 'build', planes: [],
+      shapePts: null, ball: true,
+      piece: { meshes: [mesh], uni, planes: [], parts: [{ g: geo, src: mesh, rest: new THREE.Matrix4() }] },
+    };
+    solids.push(S);
+    const pos = foot.clone();
+    const q = new THREE.Quaternion();
+    const dir = (opts.dir ? opts.dir.clone() : new THREE.Vector3(0, 0, -1)).setY(0);
+    if (dir.lengthSq() < 1e-6) dir.set(0, 0, -1);
+    dir.normalize();
+    const vel = new THREE.Vector3();
+    let vy = 0, falling = !!opts.falling, rolling = false;
+    const col = { x: pos.x, z: pos.z, r: r * 0.92, drawn: true };
+    const place = () => {
+      M.compose(_bv.set(pos.x, pos.y + r, pos.z), q, ONE).multiply(_bt.makeTranslation(0, -r, 0));
+      mesh.matrix.copy(M);
+      mesh.matrixWorld.copy(M);
+      col.x = pos.x;
+      col.z = pos.z;
+    };
+    place();
+    const size = 2 * r;
+    const dur = THREE.MathUtils.clamp(0.6 + r * 0.08, 0.7, 1.6);
+    sfx.whoosh(Math.min(3, size / 8));
+    if (!falling) {
+      fx.addShake(Math.min(0.6, size / 30));
+      fx.dust(pos.x, pos.y + 0.3, pos.z, Math.min(8, 1 + r * 0.5), Math.min(30, 6 + Math.round(size)), [0.62, 0.54, 0.56], 3);
+    }
+    emit({ kind: 'create', x: pos.x, z: pos.z, r: r + 8, power: 1 + size / 12 });
+    const start = () => {
+      rolling = true;
+      vel.copy(dir).multiplyScalar(THREE.MathUtils.clamp(6 + r * 1.3, 6, 22));
+      colliders.push(col);
+      S.colliders.push(col);
+      sfx.rumble(Math.min(3, 0.6 + r / 4), 1.2);
+    };
+    const land = (gy) => {
+      const dist = ctx.camera.position.distanceTo(_bv.set(pos.x, gy, pos.z));
+      sfx.crash(Math.min(3, size / 5), dist);
+      fx.addShake(Math.min(1.4, (size / 6) * Math.min(1, 45 / Math.max(dist, 8))));
+      fx.ring(pos.x, pos.z, Math.min(40, 6 + size), 1.4);
+      fx.dust(pos.x, gy + 0.4, pos.z, Math.min(12, 2 + r * 0.6), Math.min(50, 12 + Math.round(size)), [0.62, 0.54, 0.56], 3.5);
+      _bbox.min.set(pos.x - r * 0.8, gy, pos.z - r * 0.8);
+      _bbox.max.set(pos.x + r * 0.8, gy + 2, pos.z + r * 0.8);
+      if (cars && r >= 1) cars.crush(_bbox);
+      if (r >= 2.5) crushLots(_bbox);
+      emit({ kind: 'crash', x: pos.x, z: pos.z, r: r + 12, power: 2 + size / 8 });
+    };
+    let tick = 0, rumbleT = 0, dustT = 0, crushT = 0;
+    anims.push({
+      t: 0,
+      step(a, dt) {
+        if (S.phase === 'erasing' || S.phase === 'gone' || S.cuts) {
+          rolling = false;
+          return false;
+        }
+        if (S.phase === 'build') {
+          uni.uBuild.value = falling ? Math.min(1, a.t / 0.45) : Math.min(1, a.t / dur);
+          if (uni.uBuild.value >= 1 && (!falling || a.t > 0.35)) {
+            S.phase = 'stand';
+            if (!falling) start();
+          }
+          if (!falling) return true;
+        }
+        const gy = groundHeight(pos.x, pos.z);
+        if (falling) {
+          vy -= 9.8 * 1.4 * dt;
+          pos.y += vy * dt;
+          if (pos.y <= gy) {
+            pos.y = gy;
+            land(gy);
+            falling = false;
+            vy = 0;
+            if (!rolling) start();
+            vel.multiplyScalar(0.7);
+          }
+        } else {
+          pos.y += (gy - pos.y) * Math.min(1, dt * 12);
+        }
+        if (!rolling) {
+          place();
+          return true;
+        }
+        const sp = vel.length();
+        if (sp > 0.02) {
+          pos.addScaledVector(vel, dt);
+          _bax.crossVectors(UP, vel).normalize();
+          q.premultiply(_bq.setFromAxisAngle(_bax, (sp * dt) / r));
+          // (the bigger it is, the further it goes)
+          vel.multiplyScalar(Math.max(0, 1 - dt * (0.08 + 0.5 / (1 + r))));
+        }
+        // the houses on the one side: a big ball brings one down and goes on into it, slower; a small one bounces off
+        if (vel.x < 0 && blocked(pos.x - r * 0.9, pos.z) && pos.x - r * 0.9 < WALK_X0 + 0.5) {
+          if (r >= 2.5 && sp > 2.5) {
+            _bbox.min.set(pos.x - r, 0, pos.z - r * 0.8);
+            _bbox.max.set(pos.x + r, 4, pos.z + r * 0.8);
+            crushLots(_bbox);
+            vel.multiplyScalar(0.55);
+            const dist = ctx.camera.position.distanceTo(pos);
+            sfx.crash(Math.min(3, size / 6), dist);
+            fx.addShake(Math.min(1.2, (size / 8) * Math.min(1, 45 / Math.max(dist, 8))));
+          } else {
+            vel.x = -vel.x * 0.45;
+            pos.x = Math.max(pos.x, WALK_X0 + 0.5 + r * 0.9);
+            sfx.crash(Math.min(1.5, size / 6), ctx.camera.position.distanceTo(pos));
+          }
+        }
+        // the promenade's railing on the other (but for the pier)
+        const onPier = Math.abs(pos.z - PIER.z) < PIER.half - r;
+        if (vel.x > 0 && !onPier && pos.x + r * 0.9 > PROM_X1 - 0.4) {
+          vel.x = -vel.x * 0.45;
+          pos.x = PROM_X1 - 0.4 - r * 0.9;
+          sfx.crash(Math.min(1.5, size / 6), ctx.camera.position.distanceTo(pos));
+        }
+        if (pos.z < Z0 + r || pos.z > Z1 - r) vel.set(0, 0, 0);
+        // the palms in its way: knocked down (a small ball bounces off them)
+        if (palms && palms.near) {
+          for (const i of palms.near(pos.x, pos.z, r * 0.9 + 0.35)) {
+            if (r >= 0.9) {
+              palms.cut({ i, point: { y: Math.min(1.2, r) } }, UP, 1, fx, { position: { x: pos.x - vel.x, z: pos.z - vel.z } });
+              vel.multiplyScalar(0.88);
+            } else {
+              vel.negate().multiplyScalar(0.5);
+            }
+          }
+        }
+        // the cars under it
+        crushT += dt;
+        if (cars && crushT > 0.08) {
+          crushT = 0;
+          if (r >= 1) {
+            _bbox.min.set(pos.x - r * 0.7, 0, pos.z - r * 0.7);
+            _bbox.max.set(pos.x + r * 0.7, 2, pos.z + r * 0.7);
+            const n = cars.crush(_bbox);
+            if (n) {
+              const dist = ctx.camera.position.distanceTo(pos);
+              sfx.crash(Math.min(2.5, 0.8 + n * 0.5), dist);
+              fx.addShake(Math.min(0.8, 0.25 * n * Math.min(1, 40 / Math.max(dist, 8))));
+              vel.multiplyScalar(r >= 3 ? 0.94 : 0.8);
+            }
+          } else if (cars.nearest(pos.x, pos.z, r + 1.3)) {
+            vel.negate().multiplyScalar(0.5);
+          }
+        }
+        // the people in its way, out of it; its rumble, its dust
+        tick += dt;
+        if (tick > 0.25 && sp > 1) {
+          tick = 0;
+          emit({ kind: 'car', x: pos.x + vel.x * 0.6, z: pos.z + vel.z * 0.6, r: r + 1 });
+        }
+        rumbleT += dt;
+        if (rumbleT > 0.6 && sp > 1.5) {
+          rumbleT = 0;
+          sfx.rumble(Math.min(2.5, (0.3 + r / 5) * Math.min(1, sp / 10)), 0.8);
+          const dist = ctx.camera.position.distanceTo(pos);
+          if (dist < 60) fx.addShake(Math.min(0.3, (r / 25) * Math.min(1, sp / 10) * (1 - dist / 60)));
+        }
+        dustT += dt;
+        if (dustT > 0.12 && sp > 2) {
+          dustT = 0;
+          fx.dust(pos.x - (vel.x / sp) * r * 0.8, gy + 0.2, pos.z - (vel.z / sp) * r * 0.8, Math.min(5, 0.6 + r * 0.3), 2, [0.6, 0.54, 0.56], 1.6);
+        }
+        place();
+        if (sp <= 0.25) {
+          vel.set(0, 0, 0);
+          rolling = false;
+          return false;
+        }
+        return true;
+      },
+    });
+    return S;
   }
 
   // ---- a line drawn along the ground: a wall there (as high as a man and a half), its own path
@@ -1424,7 +1639,7 @@ export function buildEditor(scene, ctx) {
   }
 
   return {
-    state, solids, pick, groundHit, eraseLot, cutLot, createSolid, createWall, eraseSolid, cutSolid, warm, unwarm,
+    state, solids, pick, groundHit, eraseLot, cutLot, createSolid, createBall, createWall, eraseSolid, cutSolid, warm, unwarm,
     erase(hit) {
       if (!hit) return false;
       if (hit.kind === 'lot') return eraseLot(hit.i);
