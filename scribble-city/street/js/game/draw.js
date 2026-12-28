@@ -22,7 +22,7 @@ const ICON = {
   cut: '<svg viewBox="0 0 24 24"><circle cx="6.5" cy="17.5" r="3" fill="none" stroke="#f4e3c8" stroke-width="1.8"/><circle cx="17.5" cy="17.5" r="3" fill="none" stroke="#f4e3c8" stroke-width="1.8"/><path d="M8.6 15.3L18.5 3.5M15.4 15.3L5.5 3.5" stroke="#cfd8e6" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="11.6" r="1" fill="#2a1a14"/></svg>',
 };
 const HINT = {
-  build: 'לצייר צורה סגורה – והיא קמה ברחוב. בשמיים – היא נופלת. קו לאורך הרצפה – חומה.',
+  build: 'לצייר צורה סגורה – והיא קמה ברחוב. בשמיים – היא נופלת. עיגול – כדור שמתגלגל. קו לאורך הרצפה – חומה.',
   erase: 'לשפשף על בניין, מכונית או דקל – והם נמחקים.',
   cut: 'להעביר קו דרך בניין או דקל – והם נחתכים, והחלק העליון נופל.',
 };
@@ -243,6 +243,20 @@ export function buildDraw({ camera, editor, player, post, touch }) {
     const closed = Math.hypot(a.x - b.x, a.y - b.y) < Math.max(36, diag * 0.3);
     const thin = Math.min(w, h) < Math.max(16, Math.max(w, h) * 0.14);
     const col = new THREE.Color().setRGB(...COLORS[color], THREE.SRGBColorSpace);
+    // a circle (closed, round, about as wide as it is tall): a ball, that rolls
+    if (closed && !thin && pts.length >= 10) {
+      let cx = 0, cy = 0, A = 0, P = 0;
+      for (const p of pts) { cx += p.x; cy += p.y; }
+      cx /= pts.length;
+      cy /= pts.length;
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i], n = pts[(i + 1) % pts.length];
+        A += p.x * n.y - n.x * p.y;
+        P += Math.hypot(n.x - p.x, n.y - p.y);
+      }
+      const round = (4 * Math.PI * Math.abs(A / 2)) / Math.max(1, P * P);
+      if (round > 0.84 && w / h > 0.7 && w / h < 1.45) return ball(pts, cx, cy, w, h, col);
+    }
     if (!closed && thin) {
       // a line: along the ground it is a wall
       const path = [];
@@ -305,6 +319,36 @@ export function buildDraw({ camera, editor, player, post, touch }) {
     const S = editor.createSolid(clean, { origin: P, right, normal: nrm }, { color: col, falling });
     afterCreate(S);
     return { closed, ok: !!S };
+  }
+  function ball(pts, cx, cy, w, h, col) {
+    // its foot: under its middle, where its lowest point meets the ground (from a roof, or drawn in the sky: it falls)
+    let lowY = -1e9;
+    for (const p of pts) lowY = Math.max(lowY, p.y);
+    const lowRay = rayAt({ x: cx, y: lowY });
+    const g = editor.groundHit(lowRay, 420);
+    let P, falling = false;
+    if (!g || g.dist > 400) {
+      falling = true;
+      const hd = Math.hypot(lowRay.direction.x, lowRay.direction.z);
+      P = lowRay.at(60 / Math.max(hd, 0.2), new THREE.Vector3());
+    } else {
+      P = g.point.clone();
+      if (g.on && g.on !== 'ground') falling = true;
+    }
+    // its size: the circle's, on an upright plane through its foot facing the eye
+    const nrm = new THREE.Vector3(camera.position.x - P.x, 0, camera.position.z - P.z);
+    if (nrm.lengthSq() < 1e-4) camera.getWorldDirection(nrm).negate().setY(0);
+    nrm.normalize();
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(nrm, P);
+    const qa = new THREE.Vector3(), qb = new THREE.Vector3(), qc = new THREE.Vector3(), qd = new THREE.Vector3();
+    if (!rayAt({ x: cx - w / 2, y: cy }).intersectPlane(plane, qa) || !rayAt({ x: cx + w / 2, y: cy }).intersectPlane(plane, qb)) return { closed: true, ok: false };
+    if (!rayAt({ x: cx, y: cy - h / 2 }).intersectPlane(plane, qc) || !rayAt({ x: cx, y: cy + h / 2 }).intersectPlane(plane, qd)) return { closed: true, ok: false };
+    const r = (qa.distanceTo(qb) + Math.abs(qc.y - qd.y)) / 4;
+    if (!(r > 0.05)) return { closed: true, ok: false };
+    // (it rolls away from the eye)
+    const S = editor.createBall(P, r, { color: col, falling, dir: nrm.clone().negate() });
+    afterCreate(S);
+    return { closed: true, ok: !!S };
   }
   // (where a thing now stands the walker cannot be: he steps out of it)
   function afterCreate(S) {

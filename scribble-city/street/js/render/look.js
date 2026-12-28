@@ -26,18 +26,21 @@ export const LOOK = {
   brushK: 0.45,
   rimK: 1.1,
   // the last pass
-  exposure: 0.95,
+  exposure: 1.0,
   bloomK: 0.11,
   bloomThr: 1.0,
   // (measured against the reference, 28.12, part by part: the whole picture's middle at 0.25 of white, its darkest twentieth at
   // 0.05 - a deep plum, never black - its colours at 0.55 saturation, leaning to magenta and red (hue 340-355), not to violet)
-  sat: 1.0,
-  contrast: 1.12,
+  // (28.12 morning, measured again: the street's darks a little too violet and lifted, its middles and lights too red - the
+  // reference's lean to magenta; less saturated, more contrast)
+  sat: 0.94,
+  contrast: 1.2,
   lift: new THREE.Vector3(0.0016, 0.001, 0.0018),
   skySat: 1.3,
+  skyT: new THREE.Vector3(0.97, 1.0, 1.08),
   // (the reference's shadows: plum and rose, the light gold)
-  shadowT: new THREE.Vector3(1.0, 0.86, 1.04),
-  lightT: new THREE.Vector3(1.07, 1.0, 0.86),
+  shadowT: new THREE.Vector3(1.0, 0.86, 0.98),
+  lightT: new THREE.Vector3(1.05, 0.98, 0.95),
   // (no brush filter over the picture: it smeared every edge into blots - the strokes are in the paint and the sky)
   paintK: 0.0,
   // the pencil over everything: its shading strokes, and its lines

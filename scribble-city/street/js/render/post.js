@@ -87,6 +87,7 @@ uniform vec3 uShadowT;
 uniform vec3 uLightT;
 uniform vec3 uLift;
 uniform float uSkySat;
+uniform vec3 uSkyT;
 uniform mat4 uProjInv;
 uniform mat4 uCamWorld;
 uniform float uPencilK;
@@ -258,7 +259,7 @@ void main() {
   vec3 lite = raw * uExposure;
   lite = lite / (1.0 + max(lite - vec3(0.75), vec3(0.0)) * 0.8);
   float lla = dot(lite, vec3(0.2126, 0.7152, 0.0722));
-  lite = mix(vec3(lla), lite, uSkySat);
+  lite = mix(vec3(lla), lite, uSkySat) * uSkyT;
   // (the reference's sky is laid in strong contrasts: its deep violets deeper, its lights as they are)
   lite = pow(max(lite, vec3(0.0)), vec3(1.14)) * 1.07;
   col = mix(col, clamp(lite, 0.0, 1.0), farK);
@@ -332,6 +333,7 @@ export class Post {
       uLightT: { value: LOOK.lightT },
       uLift: { value: LOOK.lift },
       uSkySat: { value: LOOK.skySat },
+      uSkyT: { value: LOOK.skyT || new THREE.Vector3(1, 1, 1) },
     });
     this.w = 2;
     this.h = 2;
