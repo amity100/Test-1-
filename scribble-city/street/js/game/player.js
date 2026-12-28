@@ -16,7 +16,7 @@ export class Player {
     this.yaw = this.heading;
     // (close behind him and low, as the owner's picture has it: he fills the left of the picture, the street goes on past him)
     this.pitch = -0.05;
-    this.dist = 2.9;
+    this.dist = 2.1;
     this.speed = 0;
     this.vel = new THREE.Vector2();
     this.keys = new Set();
@@ -82,7 +82,7 @@ export class Player {
     });
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === d; });
     d.addEventListener('wheel', (e) => {
-      this.dist = THREE.MathUtils.clamp(this.dist * (e.deltaY > 0 ? 1.08 : 1 / 1.08), 2.2, 9);
+      this.dist = THREE.MathUtils.clamp(this.dist * (e.deltaY > 0 ? 1.08 : 1 / 1.08), 1.6, 9);
       e.preventDefault();
     }, { passive: false });
     // touch: the left half walks (a stick where the finger lands), the right half looks
@@ -209,8 +209,9 @@ export class Player {
     const cy = Math.cos(this.pitch), sy = Math.sin(this.pitch);
     const look = _v.set(p.x, p.y + 1.55, p.z);
     const bx = Math.sin(this.yaw) * cy, bz = Math.cos(this.yaw) * cy;
-    // (the camera a little to his left: he walks right of the middle, the terraces open on the left)
-    const sh = 0.5;
+    // (the camera a little to his right, at his shoulder's height: he walks left of the middle, as the owner's picture has him,
+    // his head over the street's far end)
+    const sh = -0.35;
     let d = this.dist;
     const tx = look.x - Math.cos(this.yaw) * sh, tz = look.z + Math.sin(this.yaw) * sh;
     for (let i = 0; i < 24; i++) {
@@ -218,10 +219,10 @@ export class Player {
       if (!blocked(cx, cz)) break;
       d *= 0.88;
     }
-    const want3 = new THREE.Vector3(tx + bx * d, look.y - sy * d + 0.25, tz + bz * d);
+    const want3 = new THREE.Vector3(tx + bx * d, look.y - sy * d - 0.12, tz + bz * d);
     const gmin = groundHeight(want3.x, want3.z) + 0.35;
     if (want3.y < gmin) want3.y = gmin;
-    const lookAt = new THREE.Vector3(tx - bx * 6, look.y + sy * 6 - 0.2, tz - bz * 6);
+    const lookAt = new THREE.Vector3(tx - bx * 6, look.y + sy * 6 - 0.05, tz - bz * 6);
     if (this.first) {
       this.camPos.copy(want3);
       this.camLook.copy(lookAt);

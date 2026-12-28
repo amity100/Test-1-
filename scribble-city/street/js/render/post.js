@@ -85,6 +85,8 @@ uniform float uFar;
 uniform float uTime;
 uniform vec3 uShadowT;
 uniform vec3 uLightT;
+uniform vec3 uLift;
+uniform float uSkySat;
 uniform mat4 uProjInv;
 uniform mat4 uCamWorld;
 uniform float uPencilK;
@@ -245,15 +247,18 @@ void main() {
   col = aces(col * 0.62);
   float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col = mix(vec3(luma), col, uSat);
-  col = (col - 0.5) * uContrast + 0.5;
+  // (round the film's middle grey, as a power: a contrast round 0.5 of linear light pushed every dark below black)
+  col = 0.18 * pow(max(col, vec3(0.0)) / 0.18, vec3(uContrast));
   col *= mix(uShadowT, uLightT, smoothstep(0.08, 0.75, luma));
+  // (the reference's darkest is a deep violet, never black: the paint's own darks, lifted)
+  col = col * (1.0 - uLift * 4.0) + uLift;
   // (the sky, and what stands far off in its haze: as the painter laid it, not through the film - the film would turn its blues
   // violet and flatten its strokes)
   float farK = smoothstep(220.0, 1400.0, z0);
   vec3 lite = raw * uExposure;
   lite = lite / (1.0 + max(lite - vec3(0.75), vec3(0.0)) * 0.8);
   float lla = dot(lite, vec3(0.2126, 0.7152, 0.0722));
-  lite = mix(vec3(lla), lite, 1.06);
+  lite = mix(vec3(lla), lite, uSkySat);
   col = mix(col, clamp(lite, 0.0, 1.0), farK);
   // the corners: a violet dusk round the edge of the picture
   vec2 q = uv - 0.5;
@@ -323,6 +328,8 @@ export class Post {
       uTime: { value: 0 },
       uShadowT: { value: LOOK.shadowT },
       uLightT: { value: LOOK.lightT },
+      uLift: { value: LOOK.lift },
+      uSkySat: { value: LOOK.skySat },
     });
     this.w = 2;
     this.h = 2;

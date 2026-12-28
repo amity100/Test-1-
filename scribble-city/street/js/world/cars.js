@@ -284,10 +284,10 @@ export function buildCars(scene, gltf, meta, colliders, Q, tex = {}) {
   // ---- the supercar of the owner's picture, in the stalls just ahead of where the walker starts, its tail to him
   if (src.hyper && meta.hyper) {
     const { g } = carGroup('hyper', 0, true);
-    g.position.set(PARK_X + 0.05, 0, -4.5);
+    g.position.set(PARK_X + 0.05, 0, -1.2);
     g.rotation.y = 0.02;
     scene.add(g);
-    for (const d of [-1.2, 0, 1.2]) colliders.push({ x: PARK_X + 0.05, z: -4.5 + d, r: 0.9 });
+    for (const d of [-1.2, 0, 1.2]) colliders.push({ x: PARK_X + 0.05, z: -1.2 + d, r: 0.9 });
   }
   for (const [model, j, lane, z] of plan) {
     const { g, wheels, md } = carGroup(model, j, true);

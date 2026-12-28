@@ -295,6 +295,10 @@ const FRAG_FINAL = /* glsl */ `
     #ifdef ROAD_LINES
       // (the painted lines stand out of the wet: the paint is lighter than the asphalt, and the water runs off it)
       amt *= 1.0 - lineK * 0.7 * (1.0 - wWater * 0.6);
+      // (the road's own stones and cracks through what it reflects, as the reference's: a crack is a dark groove in the
+      // reflection too, the pale stones break it; only where no deep water lies over them)
+      float aL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / 0.15;
+      refl *= mix(1.0, clamp(aL, 0.25, 1.7), 0.75 * (1.0 - wWater * 0.7));
     #endif
     outgoingLight = mix(outgoingLight, refl, clamp(amt, 0.0, 0.92));
   }
