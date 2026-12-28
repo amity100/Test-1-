@@ -11,7 +11,12 @@ import { LOOK, LIGHT_DIR } from './render/look.js';
 import { buildGround } from './world/ground.js';
 import { dressHero } from './world/hero.js';
 import { buildStreet } from './world/street.js';
+import { buildFx } from './world/fx.js';
+import { buildEditor } from './world/edit.js';
 import { Player } from './game/player.js';
+import { buildDraw } from './game/draw.js';
+import { buildDrive } from './game/drive.js';
+import { audio } from './core/sfx.js';
 
 const qs = new URLSearchParams(location.search);
 const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -106,7 +111,10 @@ async function loadAll() {
   return { tex, models, lots, palmInfo, carInfo };
 }
 
-let player = null, world = null, sky = null, sun = null;
+let player = null, world = null, sky = null, sun = null, fx = null, editor = null, draw = null;
+// (the street's own clock: it slows while a stroke is drawn)
+let gameT = 0, warmFrames = -1, drive = null;
+const _shake = new THREE.Vector3();
 const clock = new THREE.Clock();
 const stats = { fps: 0, ms: 0, n: 0, acc: 0, show: qs.has('fps') };
 let scale = Q.scale, lastScaleChange = 0;
@@ -182,22 +190,44 @@ async function boot() {
     if (pitch !== undefined && !isNaN(pitch)) player.pitch = pitch;
     if (dist) player.dist = dist;
   }
+  // the pen: the street's houses, cars and palms can be rubbed out, cut and drawn on
+  fx = buildFx(scene);
+  if (world.cars) world.cars.fx = fx;
+  editor = buildEditor(scene, {
+    lots, meshes: world.streetMeshes, palettes: world.palettes, wallMat: world.wallMat, fx, cars: world.cars, palms: world.palms,
+    colliders: world.colliders, events: world.events, camera, signs: world.signs, props: world.props,
+  });
+  if (world.crowd) world.crowd.sights = editor.solids;
   post = new Post(renderer, { samples: Q.msaa, canvas: U.uBrush.value, pencilFrac: Q.phone ? 0.011 : 0.0085 });
+  draw = buildDraw({ camera, editor, player, post, touch });
+  drive = buildDrive({ camera, player, cars: world.cars, fx, events: world.events, touch, onShake: (k) => fx.addShake && fx.addShake(k) });
   // (?pencil=0: the street without its pencil, to compare)
   if (qs.get('pencil') === '0') post.final.uniforms.uPencilK.value = post.final.uniforms.uInkK.value = 0;
   resize();
   // every program built before the first frame is shown (no stall the first time a thing comes into view)
   player.update(0.016);
   placeSun();
+  // (the pen's pieces too: one of each, out of sight, for the first frames)
+  fx.warm();
+  editor.warm();
+  // (built for the picture they are drawn into - the frame's own, not the screen: a program made for the screen is another one, of
+  // no use, and costs as much)
+  renderer.setRenderTarget(post.main);
   renderer.compile(scene, camera);
   await renderer.compileAsync?.(scene, camera).catch?.(() => {});
+  renderer.setRenderTarget(null);
   tick('מוכנים');
   setBar(1, 'מוכנים');
   $('go').hidden = false;
-  window.__street = { ready: true, frames: 0, scene, camera, player, renderer, world, post, Q };
+  window.__street = { ready: true, frames: 0, scene, camera, player, renderer, world, post, Q, fx, editor, draw, drive };
+  warmFrames = 0;
   $('go').onclick = () => {
     $('load').classList.add('gone');
     $('hint').hidden = false;
+    // (the sounds start with the first click: a browser plays none before one)
+    audio();
+    draw.show();
+    drive.show();
     setTimeout(() => { $('hint').style.opacity = '0.55'; }, 9000);
   };
   if (qs.has('go')) $('go').onclick();
@@ -224,11 +254,27 @@ function placeSun() {
 function frame() {
   requestAnimationFrame(frame);
   renderer.info.reset();
-  const dt = Math.min(clock.getDelta(), 0.1);
-  const t = clock.elapsedTime;
+  const rdt = Math.min(clock.getDelta(), 0.1);
+  // (slowed while a stroke is drawn)
+  const ts = draw ? draw.update(rdt) : 1;
+  const dt = rdt * ts;
+  gameT += dt;
+  const t = gameT;
   U.uTime.value = t;
-  player.update(dt);
+  // (in a car, the car drives and the camera rides behind it; on foot, the walker)
+  if (!drive || !drive.update(dt)) player.update(dt);
   world.update(dt, t, camera, player);
+  editor.update(dt);
+  fx.update(dt);
+  // (the warm-up's pieces drawn for the first frames - their programs, and their shadows', built - then let go of)
+  if (warmFrames >= 0 && ++warmFrames > 24) {
+    warmFrames = -1;
+    fx.unwarm();
+    editor.unwarm();
+  }
+  // the ground's shake when something big comes down
+  fx.shakeOffset(_shake, rdt);
+  camera.position.add(_shake);
   placeSun();
   sky.position.copy(camera.position);
   mirror.render(scene, camera);
@@ -238,22 +284,23 @@ function frame() {
   renderer.render(scene, camera);
   window.__street.pass = { mirror: [c0, m0], rest: [renderer.info.render.calls - c0, renderer.info.render.triangles - m0] };
   post.finish(camera, t);
+  camera.position.sub(_shake);
   window.__street.frames++;
   // the frame's time, and the picture's size following it
-  stats.acc += dt;
+  stats.acc += rdt;
   stats.n++;
   if (stats.acc > 1) {
     stats.fps = stats.n / stats.acc;
     stats.ms = (stats.acc / stats.n) * 1000;
     stats.n = 0;
     stats.acc = 0;
-    if (!qs.has('fixed') && t - lastScaleChange > 3) {
+    if (!qs.has('fixed') && clock.elapsedTime - lastScaleChange > 3) {
       let ns = scale;
       if (stats.ms > 30) ns = Math.max(0.55, scale - 0.1);
       else if (stats.ms < 17 && scale < Q.scale) ns = Math.min(Q.scale, scale + 0.05);
       if (ns !== scale) {
         scale = ns;
-        lastScaleChange = t;
+        lastScaleChange = clock.elapsedTime;
         resize();
       }
     }

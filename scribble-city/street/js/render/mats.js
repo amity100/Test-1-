@@ -357,6 +357,8 @@ function patch(m, opts) {
   if (opts.wet) own.uWetK = { value: opts.wet };
   if (opts.uniforms) Object.assign(own, opts.uniforms);
   m.userData.own = own;
+  // (how it was made, so that a variant of it can be made again: world/edit.js)
+  m.userData.opts = opts;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U, own);
     sh.vertexShader = VERT_HEAD + (opts.vertHead || '') + sh.vertexShader
@@ -399,6 +401,7 @@ export function paint(o = {}) {
   });
   if (o.normalScale) m.normalScale.set(o.normalScale, o.normalScale);
   if (o.alphaTest && AA.a2c) m.alphaToCoverage = true;
+  m.userData.ctor = 'paint';
   return patch(m, o);
 }
 
@@ -419,6 +422,7 @@ export function physical(o = {}) {
     emissiveMap: o.emissiveMap || null,
     emissiveIntensity: o.emissiveK !== undefined ? o.emissiveK : 1,
   });
+  m.userData.ctor = 'physical';
   return patch(m, Object.assign({ brush: false }, o));
 }
 

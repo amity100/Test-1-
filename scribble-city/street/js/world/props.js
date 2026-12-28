@@ -69,6 +69,7 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
     (src[owner] = src[owner] || []).push({ geo: o.geometry, mat: (o.material && o.material.name) || 'paint' });
   });
   const groups = [];
+  let dropStrings = () => {};
   const near = [];    // [{mesh, x, z, far}]: small things, not drawn past their distance
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
@@ -201,8 +202,11 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
         acc -= seg;
       }
     };
-    lots.forEach((lot) => {
+    // (each cafe's own lights, by its house: they go with it - world/edit.js)
+    const byLot = new Map();
+    lots.forEach((lot, li) => {
       if (!lot.cafe) return;
+      const r0 = { b0: bulbs.length, w0: wire.length };
       for (const sh of lot.shops || []) {
         if (sh.lobby) continue;
         const za = Math.min(sh.za, sh.zb) + 0.6, zb = Math.max(sh.za, sh.zb) - 0.6;
@@ -216,6 +220,7 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
           colliders.push({ x: PX, z, r: 0.15 });
         }
       }
+      byLot.set(li, { ...r0, b1: bulbs.length, w1: wire.length });
     });
     if (bulbs.length) {
       const bg = new THREE.IcosahedronGeometry(0.06, 1);
@@ -231,6 +236,18 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
       const wg = new THREE.BufferGeometry().setFromPoints(wire);
       const wl = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: new THREE.Color(0.05, 0.035, 0.05) }));
       scene.add(wl);
+      // a house's lights taken down: its bulbs out of sight, its wires drawn to nothing
+      const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+      dropStrings = (li) => {
+        const r = byLot.get(li);
+        if (!r || r.gone) return;
+        r.gone = true;
+        for (let i = r.b0; i < r.b1; i++) bm.setMatrixAt(i, zero);
+        bm.instanceMatrix.needsUpdate = true;
+        const pa = wg.attributes.position;
+        for (let i = r.w0; i < r.w1; i++) pa.setXYZ(i, 0, -50, 0);
+        pa.needsUpdate = true;
+      };
       const pg = new THREE.CylinderGeometry(0.035, 0.05, PY - CURB + 0.15, 6);
       pg.translate(0, (PY - CURB + 0.15) / 2, 0);
       const pm = new THREE.InstancedMesh(pg, paint({ color: C(0.09, 0.07, 0.09), rough: 0.45, metal: 0.5, brush: false, key: 'pr-post' }), posts.length);
@@ -340,6 +357,7 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
   const tmp = new THREE.Vector3();
   return {
     groups,
+    dropStrings: (li) => dropStrings(li),
     // (the chairs, for the people sitting on them: the ones with cushions a little higher)
     seats: chairs.map((c, i) => ({ ...c, cushion: i % 3 === 0 })),
     update(dt, t, cam) {

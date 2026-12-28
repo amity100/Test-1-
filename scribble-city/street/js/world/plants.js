@@ -121,6 +121,9 @@ export function buildPalms(scene, gltf, info, tex, colliders) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
   const out = [];
+  // (each palm: where it is drawn - which instanced meshes, which instance - so that it can be rubbed out or felled)
+  const where = list.map(() => []);
+  const idxOf = new Map(list.map((p, i) => [p, i]));
   const frondMats = info.map((pi) => paint({
       vcol: true, ao: true, map: frondTex, alphaTest: 0.45, side: THREE.DoubleSide, rough: 0.7, env: 0.6,
       sway: { k: 0.0011, base: 0 }, vertCode: FROND_SWAY, finalCode: FROND_GLOW,
@@ -136,13 +139,15 @@ export function buildPalms(scene, gltf, info, tex, colliders) {
       decode(geo, () => PALM);
       if (!geo.boundingSphere) geo.computeBoundingSphere();
       const im = new THREE.InstancedMesh(geo, mat, ps.length);
-      ps.forEach(([x, z, , turn, s], k) => {
+      ps.forEach((pp, k) => {
+        const [x, z, , turn, s] = pp;
         const y = x > PROM_X1 ? beachHeight(x, z) - 0.05 : 0.1;
         q.setFromAxisAngle(up, turn);
         sc.set(s, s, s);
         pos.set(x, y, z);
         m4.compose(pos, q, sc);
         im.setMatrixAt(k, m4);
+        where[idxOf.get(pp)].push({ im, k, part, m: m4.clone(), mat });
       });
       im.instanceMatrix.needsUpdate = true;
       im.castShadow = true;
@@ -154,6 +159,140 @@ export function buildPalms(scene, gltf, info, tex, colliders) {
       out.push(im);
     }
   }
-  for (const [x, z] of list) colliders.push({ x, z, r: 0.35 });
-  return { meshes: out, count: list.length, update() {} };
+  const cols = list.map(([x, z]) => {
+    const c = { x, z, r: 0.35 };
+    colliders.push(c);
+    return c;
+  });
+
+  // ---- what the drawing does to a palm: picked by a ray, rubbed out, or cut through - it falls
+  const gone = new Uint8Array(list.length);
+  const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+  const hide = (i) => {
+    for (const w of where[i]) {
+      w.im.setMatrixAt(w.k, ZERO);
+      w.im.instanceMatrix.needsUpdate = true;
+    }
+    const c = colliders.indexOf(cols[i]);
+    if (c >= 0) colliders.splice(c, 1);
+    gone[i] = 1;
+  };
+  const heightOf = (i) => (info[list[i][2] % info.length].H || 10) * list[i][4];
+  const _b = new THREE.Box3(), _h = new THREE.Vector3();
+  const falling = [];
+  const _t1 = new THREE.Matrix4(), _r = new THREE.Matrix4(), _t2 = new THREE.Matrix4();
+  const api = {
+    meshes: out,
+    count: list.length,
+    pick(ray) {
+      let best = null;
+      for (let i = 0; i < list.length; i++) {
+        if (gone[i]) continue;
+        const [x, z] = list[i];
+        const H = heightOf(i);
+        // (the trunk, and the crown round its top)
+        for (const [r, y0, y1] of [[0.45, 0, H - 1.5], [2.6, H - 2.2, H + 1.2]]) {
+          _b.min.set(x - r, y0, z - r);
+          _b.max.set(x + r, y1, z + r);
+          const t = ray.intersectBox(_b, _h);
+          if (!t) continue;
+          const d = ray.origin.distanceTo(_h);
+          if (!best || d < best.dist) best = { kind: 'palm', i, dist: d, point: _h.clone() };
+        }
+      }
+      return best;
+    },
+    erase(hit, fx) {
+      const i = hit.i;
+      if (gone[i]) return false;
+      const [x, z] = list[i];
+      const H = heightOf(i);
+      hide(i);
+      if (fx) {
+        for (let k = 0; k < 10; k++) fx.dust(x, Math.random() * H, z, 1.6, 1, [0.86, 0.8, 0.78], 2);
+        fx.debris(x, H - 1, z, 14, [0.3, 0.45, 0.22], 0.14, 3, 5);
+      }
+      return true;
+    },
+    // cut: it falls, away from where the cut was seen from, from the height of the cut
+    cut(hit, n, d, fx, cam) {
+      const i = hit.i;
+      if (gone[i]) return false;
+      const [x, z] = list[i];
+      const H = heightOf(i);
+      const ws = where[i];
+      hide(i);
+      // (the felled palm: a one-palm copy of its meshes, same materials, the same programs)
+      const g = new THREE.Group();
+      g.matrixAutoUpdate = false;
+      for (const w of ws) {
+        const im = new THREE.InstancedMesh(w.im.geometry, w.im.material, 1);
+        im.setMatrixAt(0, w.m);
+        im.userData.m0 = w.m;
+        im.castShadow = true;
+        im.receiveShadow = true;
+        im.frustumCulled = false;
+        im.matrixAutoUpdate = false;
+        g.add(im);
+      }
+      scene.add(g);
+      const away = new THREE.Vector3(x - (cam ? cam.position.x : x - 1), 0, z - (cam ? cam.position.z : z)).normalize();
+      if (!(away.lengthSq() > 0)) away.set(1, 0, 0);
+      // (by the houses it does not fall into them: into the street)
+      if (x < STREET_X0 && away.x < 0) away.x = -away.x;
+      const axis = new THREE.Vector3().crossVectors(up, away).normalize();
+      const pivot = new THREE.Vector3(x, Math.max(0.3, Math.min(H * 0.7, hit.point.y)), z);
+      falling.push({ g, axis, pivot, th: 0.03, w: 0.15, H, t: 0, landed: false, x, z, fx });
+      if (fx) fx.sparks(x, pivot.y, z, 10, [1.0, 0.8, 0.45], 3, 0.6, 0.08);
+      return true;
+    },
+    update(dt) {
+      for (let k = falling.length - 1; k >= 0; k--) {
+        const f = falling[k];
+        f.t += dt;
+        if (!f.landed) {
+          const lever = Math.max(1.5, (f.H - f.pivot.y) * 0.6);
+          f.w += (9.8 / lever) * Math.sin(f.th + 0.1) * dt;
+          f.th += f.w * dt;
+          // (its top reaches the ground: the crown's height over the pivot, turned)
+          const topY = f.pivot.y + (f.H - f.pivot.y) * Math.cos(f.th);
+          if (f.th > 1.5 || topY < 1.0) {
+            f.landed = true;
+            f.t = 0;
+            const tip = new THREE.Vector3(0, f.H - f.pivot.y, 0).applyAxisAngle(f.axis, f.th).add(f.pivot);
+            if (f.fx) {
+              f.fx.dust(tip.x, 0.5, tip.z, 3.5, 18, [0.62, 0.56, 0.5], 2.5);
+              f.fx.debris(tip.x, 0.6, tip.z, 16, [0.32, 0.46, 0.2], 0.16, 4, 8);
+              f.fx.addShake(0.25);
+            }
+            if (api.onFall) api.onFall(tip, f);
+          }
+        } else if (f.t > 2.2) {
+          // (lying there a while, then the paper takes it back)
+          const s = Math.max(0, 1 - (f.t - 2.2) / 0.8);
+          // (shrunk where it lies: about its own foot, in its instance)
+          _t2.makeScale(s, s, s);
+          for (const im of f.g.children) {
+            im.setMatrixAt(0, _r.multiplyMatrices(im.userData.m0, _t2));
+            im.instanceMatrix.needsUpdate = true;
+          }
+          if (s <= 0) {
+            scene.remove(f.g);
+            for (const im of f.g.children) im.dispose();
+            falling.splice(k, 1);
+            continue;
+          }
+        }
+        _t1.makeTranslation(f.pivot.x, f.pivot.y, f.pivot.z);
+        _r.makeRotationAxis(f.axis, f.th);
+        f.g.matrix.copy(_t1).multiply(_r).multiply(_t2.makeTranslation(-f.pivot.x, -f.pivot.y, -f.pivot.z));
+        f.g.matrixWorldNeedsUpdate = true;
+        for (const im of f.g.children) {
+          im.updateMatrix();
+          im.matrixWorldNeedsUpdate = true;
+        }
+      }
+    },
+  };
+  return api;
 }

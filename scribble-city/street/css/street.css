@@ -1,3 +1,4 @@
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: #1a0f24; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
 body { font-family: "Segoe UI", "Rubik", Arial, sans-serif; color: #fff4ec; }
 #view { position: fixed; inset: 0; }
@@ -18,3 +19,26 @@ body.touch #hint .touch { display: inline; }
 #fps { position: fixed; top: 10px; left: 10px; font: 12px/1.35 monospace; background: rgba(20, 8, 30, 0.7); padding: 6px 9px; border-radius: 8px; z-index: 4; direction: ltr; text-align: left; white-space: pre; }
 #stick { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; background: rgba(255, 240, 230, 0.12); box-shadow: inset 0 0 0 2px rgba(255, 240, 230, 0.35); z-index: 3; pointer-events: none; }
 #stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255, 220, 180, 0.55); }
+
+/* the pen: its button, the tools, the sheet drawn on, the line saying what the tool does */
+#drawc { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; cursor: crosshair; touch-action: none; }
+#drawc[data-tool="erase"] { cursor: cell; }
+#pen { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); z-index: 4; display: flex; align-items: center; gap: 8px; font: inherit; font-size: 15px; font-weight: 700; color: #2a0f3a; background: #ffd36b; border: 0; border-radius: 30px; padding: 9px 16px 9px 12px; cursor: pointer; box-shadow: 0 4px 0 #c86a2a, 0 8px 18px rgba(30, 5, 40, 0.35); }
+#pen svg { width: 30px; height: 30px; }
+#pen.on { background: #fff4ec; box-shadow: 0 4px 0 #b89a8a, 0 8px 18px rgba(30, 5, 40, 0.35); }
+#tools { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%); z-index: 4; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
+#tools > button { display: flex; align-items: center; gap: 8px; font: inherit; font-size: 15px; font-weight: 700; color: #fff4ec; background: rgba(36, 14, 52, 0.72); border: 2px solid rgba(255, 230, 200, 0.25); border-radius: 16px; padding: 7px 12px 7px 9px; cursor: pointer; backdrop-filter: blur(4px); }
+#tools > button svg { width: 34px; height: 34px; }
+#tools > button.on { background: rgba(255, 211, 107, 0.95); color: #2a0f3a; border-color: #fff4ec; }
+#tools kbd { font: 11px monospace; opacity: 0.7; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; margin-right: 2px; }
+#chips { display: grid; grid-template-columns: repeat(3, 26px); gap: 7px; padding: 8px; border-radius: 14px; background: rgba(36, 14, 52, 0.6); }
+#chips button { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255, 244, 236, 0.5); cursor: pointer; padding: 0; }
+#chips button.on { border-color: #fff; box-shadow: 0 0 0 3px rgba(255, 211, 107, 0.9); }
+#drawHint { position: fixed; top: max(14px, env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 4; font-size: 14px; padding: 8px 16px; border-radius: 12px; background: rgba(30, 12, 45, 0.7); max-width: min(680px, 86vw); text-align: center; pointer-events: none; }
+body.touch #tools > button { padding: 9px; }
+body.touch #tools > button span { display: none; }
+body.touch #tools > button svg { width: 40px; height: 40px; }
+body.touch #drawHint { font-size: 13px; }
+#carBtn { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + 66px); z-index: 4; display: flex; align-items: center; gap: 8px; font: inherit; font-size: 15px; font-weight: 700; color: #fff4ec; background: rgba(36, 14, 52, 0.78); border: 2px solid rgba(255, 211, 107, 0.7); border-radius: 30px; padding: 7px 14px 7px 10px; cursor: pointer; backdrop-filter: blur(4px); }
+#carBtn svg { width: 30px; height: 30px; }
+body.touch #carBtn { padding: 10px 16px 10px 12px; }

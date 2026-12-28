@@ -6,7 +6,10 @@
 // per person, dresses each one differently (the person's row in the instance colour's red).
 import * as THREE from 'three';
 import { paint } from '../render/mats.js';
-import { CURB, PROM_X1, STREET_X1, WALK_X0, Z0, Z1, crossAt } from './layout.js';
+import { CURB, PROM_X1, STREET_X1, WALK_X0, Z0, Z1, crossAt, blocked, groundHeight } from './layout.js';
+
+// (the ground under a person: the sidewalks' and the promenade's height, the road's, the paper's where a house was)
+const groundY = (x, z) => Math.max(0, groundHeight(x, z));
 
 // a slot (bl_people.py's, as the hero's) -> [the column of the person's colours it takes, what that colour is multiplied by]
 // columns: 0 skin, 1 hair, 2 top (an open jacket, or the shirt itself), 3 shirt, 4 trousers, 5 shoes and belt, 6 white (the
@@ -210,7 +213,8 @@ export function buildCrowd(scene, gltf, seats, colliders, Q, gltfLo = null) {
     for (let i = 0; i < n; i++) {
       const dir = r() < 0.5 ? -1 : 1;
       const speed = 1.1 + r() * 0.5;
-      walkers.push(person({ x: xa + r() * (xb - xa), ox: 0, z: Z0 + r() * (Z1 - Z0), dir, speed, ph: r(), s: 0.95 + r() * 0.1 }));
+      const x = xa + r() * (xb - xa);
+      walkers.push(person({ x, lane: x, ox: 0, z: Z0 + r() * (Z1 - Z0), dir, speed, ph: r(), s: 0.95 + r() * 0.1 }));
     }
   }
 
@@ -268,6 +272,7 @@ export function buildCrowd(scene, gltf, seats, colliders, Q, gltfLo = null) {
       B.hi.n = 0;
       if (B.lo) B.lo.n = 0;
       for (const p of B.ps) {
+        if (p.dyn) continue;
         const dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
         if (d2 >= FAR * FAR) continue;
         const S = !B.lo || d2 < NEAR * NEAR ? B.hi : B.lo;
@@ -278,10 +283,20 @@ export function buildCrowd(scene, gltf, seats, colliders, Q, gltfLo = null) {
     }
   };
 
-  // the walkers: a mesh per kind and step of the walk, its instances given out again every frame
-  const steps = new Map();
+  // the walkers: a mesh per kind and step of the walk, its instances given out again every frame - and those of the sitting and
+  // standing once something has woken them (they can all be up and about: each batch holds a kind's whole number); a mesh per
+  // kind for those stopped to look
+  const countOf = (kd) => walkers.filter((w) => w.kind === kd).length + statics.filter((p) => p.kind === kd).length;
+  const steps = new Map(), stands = new Map();
+  const blank = (S, n) => {
+    for (const B of S.lo ? [S, S.lo] : [S]) {
+      for (let i = 0; i < n; i++) setAt(B.im, i, 0, -100, 0, 0, 1, 0, B.m);
+      B.im.count = 0;
+      B.im.visible = false;
+    }
+  };
   for (const kd of kinds.length ? kinds : [null]) {
-    const n = walkers.filter((w) => w.kind === kd).length;
+    const n = countOf(kd);
     if (!n) continue;
     const list = [];
     for (let k = 0; k < 10; k++) {
@@ -289,24 +304,200 @@ export function buildCrowd(scene, gltf, seats, colliders, Q, gltfLo = null) {
       if (!pose[key]) continue;
       const S = batch(pose[key], n, true);
       S.lo = poseLo && poseLo[key] ? batch(poseLo[key], n, false) : null;
-      for (const B of S.lo ? [S, S.lo] : [S]) {
-        for (let i = 0; i < n; i++) setAt(B.im, i, 0, -100, 0, 0, 1, 0, B.m);
-        B.im.count = 0;
-      }
+      blank(S, n);
       list.push(S);
     }
     if (list.length) steps.set(kd, list);
+    const sk = keyOf(kd, 'stand');
+    if (pose[sk]) {
+      const S = batch(pose[sk], n, true);
+      S.lo = poseLo && poseLo[sk] ? batch(poseLo[sk], n, false) : null;
+      blank(S, n);
+      stands.set(kd, S);
+    }
   }
   const WFAR = Q.phone ? 100 : 150;
   const span = Z1 - Z0;
 
+  // ---- what they do. Walking their way along the sidewalk or the promenade (out of the hero's way, round a thing drawn in their
+  // path, or turning back if it is too wide); seeing something happen - a house rubbed out, a top cut off and coming down, a
+  // thing rising out of the street or falling from the sky - each reacts by where they are: under it they run (the sitting
+  // jump up first), near they stop and turn to look, some go closer to see, and after a while they go back to their way or to
+  // their chair. A thing drawn that stays makes passers-by stop to look at it now and then.
+  const r2 = Math.random;
+  const RUN = 4.3;
+  const agents = [...walkers];
+  for (const w of walkers) Object.assign(w, { st: 'lane', rot: w.dir < 0 ? 0 : Math.PI, delay: 0, timer: 0, dyn: true });
+  let staticsDirty = false;
+  const wake = (p) => {
+    if (p.dyn) return;
+    p.dyn = true;
+    p.home = { x: p.x, z: p.z, rot: p.rot, pose: p.pose };
+    p.ph = r2();
+    p.ox = 0;
+    p.speed = 1.2 + r2() * 0.4;
+    p.delay = 0;
+    // (a standing one's place in the way is let go of)
+    if (p.pose === 'stand') {
+      const k = colliders.findIndex((c) => c.x === p.x && c.z === p.z && c.r === 0.3);
+      if (k >= 0) colliders.splice(k, 1);
+    }
+    agents.push(p);
+    staticsDirty = true;
+  };
+  const sleep = (p) => {
+    p.dyn = false;
+    p.x = p.home.x;
+    p.z = p.home.z;
+    p.rot = p.home.rot;
+    p.pose = p.home.pose;
+    if (p.pose === 'stand') colliders.push({ x: p.x, z: p.z, r: 0.3 });
+    agents.splice(agents.indexOf(p), 1);
+    staticsDirty = true;
+  };
+  const set = (p, st, o = {}) => {
+    p.st = st;
+    p.delay = o.delay || 0;
+    p.timer = o.time || 0;
+    if (o.ex !== undefined) { p.ex = o.ex; p.ez = o.ez; }
+    if (o.tx !== undefined) { p.tx = o.tx; p.tz = o.tz; }
+  };
+
+  // the street's things in the way, by stretches of 4 m along it (the fixed ones gathered once in a while; the drawn ones and the
+  // wrecks looked at as they are)
+  let buckets = new Map(), bucketsT = 1e9;
+  const BZ = 4;
+  const rebucket = () => {
+    buckets = new Map();
+    for (const c of colliders) {
+      if (c.drawn || c.wreck) continue;
+      const k = Math.floor(c.z / BZ);
+      if (!buckets.has(k)) buckets.set(k, []);
+      buckets.get(k).push(c);
+    }
+  };
+  let moving = [];
+  const freeAt = (x, z) => {
+    if (blocked(x, z)) return false;
+    const k = Math.floor(z / BZ);
+    for (let j = k - 1; j <= k + 1; j++) {
+      const L = buckets.get(j);
+      if (!L) continue;
+      for (const c of L) {
+        const dx = x - c.x, dz = z - c.z, rr = c.r + 0.25;
+        if (dx * dx + dz * dz < rr * rr) return false;
+      }
+    }
+    for (const c of moving) {
+      const dx = x - c.x, dz = z - c.z, rr = c.r + 0.25;
+      if (dx * dx + dz * dz < rr * rr) return false;
+    }
+    return true;
+  };
+  const turnTo = (p, rot, dt, k = 9) => {
+    let d = rot - p.rot;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    p.rot += d * (1 - Math.exp(-dt * k));
+  };
+  // a step toward a point, round what is in the way: straight on, or turned a little, then more, either way
+  const TRY = [0, 0.4, -0.4, 0.85, -0.85, 1.3, -1.3, 1.8, -1.8, 2.4, -2.4];
+  const toward = (p, tx, tz, speed, dt) => {
+    let dx = tx - p.x, dz = tz - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.15) return true;
+    dx /= d;
+    dz /= d;
+    const L = Math.min(d, speed * dt);
+    // (round the obstacle the same way as last time, so as not to dither)
+    const sgn = p.side || 1;
+    for (const a0 of TRY) {
+      const a = a0 * sgn;
+      const c = Math.cos(a), sn = Math.sin(a);
+      const vx = dx * c - dz * sn, vz = dx * sn + dz * c;
+      const nx = p.x + vx * L, nz = p.z + vz * L;
+      if (!freeAt(nx, nz)) continue;
+      if (a0 !== 0) p.side = Math.sign(a) || 1;
+      p.x = nx;
+      p.z = nz;
+      turnTo(p, Math.atan2(-vx, -vz), dt);
+      p.ph += (speed / 1.55) * dt;
+      return d <= L + 0.02;
+    }
+    p.side = -sgn;
+    p.stuck = (p.stuck || 0) + dt;
+    return false;
+  };
+
+  // something happened: who sees it, and what each does
+  const react = (e) => {
+    // (a car coming: only those in its way, out of it - to the side, not back down the road; nobody stops to watch a car)
+    const car = e.kind === 'car';
+    const R = car ? e.r + 3.5 : e.r + 22 + (e.power || 1) * 6;
+    const danger = e.kind === 'erase' ? 0 : e.kind === 'create' ? e.r + 1.5 : car ? e.r + 3.5 : e.r + 3;
+    const near = (p) => {
+      const dx = p.x + (p.ox || 0) - e.x, dz = p.z - e.z;
+      return Math.hypot(dx, dz);
+    };
+    for (const p of [...agents, ...statics.filter((q) => !q.dyn)]) {
+      const d = near(p);
+      if (d > R) continue;
+      if (!p.dyn) wake(p);
+      if (p.st === 'lane') p.x += p.ox, p.ox = 0;
+      // (sound and sight take a moment, and not everyone at once)
+      const delay = d / 60 + r2() * 0.4;
+      if (car && d < danger) {
+        if (p.st === 'flee') continue;
+        // (to the nearer sidewalk)
+        const tx = p.x < 2.2 ? -4.2 - r2() * 1.5 : 8.6 + r2() * 1.5;
+        set(p, 'flee', { delay: 0.05 + r2() * 0.15, time: 3, tx, tz: p.z + (r2() - 0.5) * 3, ex: e.x, ez: e.z });
+      } else if (car) {
+        continue;
+      } else if (d < danger) {
+        const ax = p.x - e.x, az = p.z - e.z, al = Math.hypot(ax, az) || 1;
+        const far = danger + 6 + r2() * 8;
+        set(p, 'flee', { delay: delay * 0.4, time: 6, tx: e.x + (ax / al) * far, tz: e.z + (az / al) * far, ex: e.x, ez: e.z });
+      } else if (p.st === 'flee') {
+        continue;
+      } else if (e.kind !== 'erase' && r2() < 0.3) {
+        // (closer, to see: a place at the edge of what happened, on its side)
+        const ax = p.x - e.x, az = p.z - e.z, al = Math.hypot(ax, az) || 1;
+        const g = e.r + 4 + r2() * 5;
+        set(p, 'gather', { delay: delay + 0.6, tx: e.x + (ax / al) * g + (r2() - 0.5) * 3, tz: e.z + (az / al) * g + (r2() - 0.5) * 3, ex: e.x, ez: e.z });
+      } else {
+        set(p, 'watch', { delay, time: 3 + r2() * 6, ex: e.x, ez: e.z });
+      }
+    }
+  };
+  let lastEv = 0;
+  out.agents = agents;
+  out.events = null;
+  out.sights = null;
+  out.onRoad = [];
+  let sightT = 0;
+
   out.update = (dt, t, cam, player) => {
     if (!cam) return;
     const cx = cam.position.x, cz = cam.position.z;
-    if ((cx - lastX) ** 2 + (cz - lastZ) ** 2 > 16) {
+    // (what has happened since the last frame)
+    if (out.events && out.events.length) {
+      for (const e of out.events) {
+        if (e.t > lastEv) {
+          react(e);
+        }
+      }
+      lastEv = out.events[out.events.length - 1].t;
+    }
+    bucketsT += dt;
+    if (bucketsT > 2) {
+      rebucket();
+      bucketsT = 0;
+    }
+    moving = colliders.filter((c) => c.drawn || c.wreck);
+    if (staticsDirty || (cx - lastX) ** 2 + (cz - lastZ) ** 2 > 16) {
       gather(cx, cz);
       lastX = cx;
       lastZ = cz;
+      staticsDirty = false;
     }
     if (!steps.size) return;
     for (const list of steps.values()) {
@@ -315,30 +506,141 @@ export function buildCrowd(scene, gltf, seats, colliders, Q, gltfLo = null) {
         if (S.lo) S.lo.n = 0;
       }
     }
+    for (const S of stands.values()) {
+      S.n = 0;
+      if (S.lo) S.lo.n = 0;
+    }
     const px = player ? player.pos.x : 1e9, pz = player ? player.pos.z : 1e9;
     const dtc = Math.min(dt, 0.1);
-    for (const w of walkers) {
-      w.z += w.dir * w.speed * dtc;
-      if (w.z < Z0) w.z += span;
-      else if (w.z > Z1) w.z -= span;
-      w.ph += (w.speed / 1.55) * dtc;
-      // (out of the hero's way: a step aside while he is close in front)
-      const dz = (pz - w.z) * w.dir, dx = px - (w.x + w.ox);
-      const want = dz > -0.5 && dz < 3.5 && Math.abs(dx) < 1.0 ? (dx > 0 ? -1.1 : 1.1) : 0;
-      w.ox += (want - w.ox) * Math.min(1, dtc * 2.5);
+    // (now and then, a passer-by near a thing drawn stops to look at it)
+    sightT += dtc;
+    const lookNow = sightT > 0.5;
+    if (lookNow) sightT = 0;
+    out.onRoad.length = 0;
+    for (let i = agents.length - 1; i >= 0; i--) {
+      const w = agents[i];
+      let standing = false;
+      if (w.delay > 0) {
+        w.delay -= dtc;
+        if (w.st !== 'lane' && w.home) standing = true;
+      }
+      if (w.delay > 0 && w.st === 'lane') {
+        // (still walking its way until it has seen)
+      }
+      const busy = w.delay > 0;
+      if (w.st === 'lane' || (busy && !w.home)) {
+        if (!w.home) {
+          // walking its way: along z, round the hero and what is drawn in the way
+          let want = 0;
+          const dz = (pz - w.z) * w.dir, dx = px - (w.x + w.ox);
+          if (dz > -0.5 && dz < 3.5 && Math.abs(dx) < 1.0) want = dx > 0 ? -1.1 : 1.1;
+          let wall = false;
+          for (const c of moving) {
+            const az = (c.z - w.z) * w.dir;
+            if (az < -0.5 || az > 4 + c.r) continue;
+            const ax = c.x - (w.x + w.ox);
+            if (Math.abs(ax) > c.r + 0.7) continue;
+            const side = ax > 0 ? -(c.r + 0.7 - ax) : c.r + 0.7 + ax;
+            if (Math.abs(side) > 2.6) wall = true;
+            else if (Math.abs(side) > Math.abs(want)) want = side;
+          }
+          if (wall && !busy) {
+            // (too wide to go round: back the way it came)
+            w.dir = -w.dir;
+            w.rot = w.dir < 0 ? 0 : Math.PI;
+          }
+          const nz = w.z + w.dir * w.speed * dtc;
+          if (!blocked(w.x + w.ox, nz) || !blocked(w.x + w.ox, w.z)) w.z = nz;
+          if (w.z < Z0) w.z += span;
+          else if (w.z > Z1) w.z -= span;
+          w.ph += (w.speed / 1.55) * dtc;
+          w.ox += (want - w.ox) * Math.min(1, dtc * 2.5);
+          turnTo(w, w.dir < 0 ? 0 : Math.PI, dtc, 6);
+          if (lookNow && out.sights && !busy && r2() < 0.08) {
+            for (const S of out.sights) {
+              if (S.phase !== 'stand' || !S.mesh) continue;
+              const mid = S.wall ? S.wall[Math.floor(S.wall.length / 2)] : null;
+              const sx = mid ? mid.x : S.M.elements[12], sz = mid ? mid.z : S.M.elements[14];
+              const d2 = (sx - w.x) ** 2 + (sz - w.z) ** 2;
+              if (d2 < 22 * 22 && d2 > 9) {
+                w.x += w.ox;
+                w.ox = 0;
+                set(w, 'watch', { time: 2.5 + r2() * 4, ex: sx, ez: sz });
+                break;
+              }
+            }
+          }
+        } else {
+          standing = true;
+        }
+      } else if (!busy) {
+        if (w.st === 'flee') {
+          w.timer -= dtc;
+          const there = toward(w, w.tx, w.tz, RUN * (0.85 + (w.who % 7) * 0.04), dtc);
+          if (there || w.timer <= 0 || (w.stuck || 0) > 1.2) {
+            w.stuck = 0;
+            // (out of the way: turn round, and look back at it)
+            set(w, 'watch', { time: 3 + r2() * 5, ex: w.ex, ez: w.ez });
+          }
+        } else if (w.st === 'gather') {
+          const there = toward(w, w.tx, w.tz, 1.5, dtc);
+          if (there || (w.stuck || 0) > 2) {
+            w.stuck = 0;
+            set(w, 'watch', { time: 5 + r2() * 8, ex: w.ex, ez: w.ez });
+          }
+        } else if (w.st === 'watch') {
+          standing = true;
+          w.timer -= dtc;
+          turnTo(w, Math.atan2(-(w.ex - w.x), -(w.ez - w.z)), dtc, 5);
+          if (w.timer <= 0) set(w, 'return');
+        } else if (w.st === 'return') {
+          if (w.home) {
+            // (back to the chair, or the place it stood)
+            const there = toward(w, w.home.x, w.home.z, 1.3, dtc);
+            if (there || (w.stuck || 0) > 6) {
+              w.stuck = 0;
+              sleep(w);
+              continue;
+            }
+          } else {
+            // (back to its way: the lane's middle, the same way as before)
+            const lx = w.lane;
+            const there = toward(w, lx, w.z + w.dir * 1.5, 1.3, dtc);
+            if (there || Math.abs(w.x - lx) < 0.3 || (w.stuck || 0) > 4) {
+              w.stuck = 0;
+              w.ox = 0;
+              set(w, 'lane');
+            }
+          }
+        }
+      } else {
+        standing = true;
+      }
+      // (in the road: the cars see it)
+      if (w.x > -3.2 && w.x < 7.7) out.onRoad.push(w);
       const ddx = w.x - cx, ddz = w.z - cz;
       if (ddx * ddx + ddz * ddz > WFAR * WFAR) continue;
-      const list = steps.get(w.kind);
-      if (!list) continue;
-      let S = list[Math.floor((w.ph % 1) * list.length) % list.length];
+      let S;
+      if (standing) {
+        S = stands.get(w.kind);
+        if (!S) continue;
+      } else {
+        const list = steps.get(w.kind);
+        if (!list) continue;
+        S = list[Math.floor((w.ph % 1) * list.length) % list.length];
+      }
       if (S.lo && ddx * ddx + ddz * ddz > NEAR * NEAR) S = S.lo;
-      setAt(S.im, S.n++, w.x + w.ox, CURB, w.z, w.dir < 0 ? 0 : Math.PI, w.s, w.who, S.m);
+      setAt(S.im, S.n++, w.x + (w.st === 'lane' ? w.ox : 0), groundY(w.x, w.z), w.z, w.rot, w.s, w.who, S.m);
     }
     for (const list of steps.values()) {
       for (const S of list) {
         fin(S);
         if (S.lo) fin(S.lo);
       }
+    }
+    for (const S of stands.values()) {
+      fin(S);
+      if (S.lo) fin(S.lo);
     }
   };
   return out;

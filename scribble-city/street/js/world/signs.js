@@ -19,7 +19,13 @@ export function buildSigns(scene, tex, lots, colliders, Q) {
   const group = new THREE.Group();
   group.name = 'signs';
   scene.add(group);
-  const out = { update() {} };
+  // (the murals by the house they are painted on: rubbed out with it, or carried off with its top when it is cut - world/edit.js)
+  const out = { update() {}, murals: [] };
+  const own = (m, lot) => {
+    m.matrixAutoUpdate = false;
+    m.updateMatrix();
+    out.murals.push({ mesh: m, lot, c: m.position.clone(), top: m.position.y + m.geometry.parameters.height / 2 });
+  };
   const mural = [prep(tex.muralEye), prep(tex.muralSun), prep(tex.muralLetters)].filter(Boolean);
   const steel = paint({ color: C(0.2, 0.21, 0.24), rough: 0.45, metal: 0.6, env: 0.8, brush: false, key: 'sg-steel' });
 
@@ -32,6 +38,7 @@ export function buildSigns(scene, tex, lots, colliders, Q) {
   let mi = 0;
   for (const A of lots) {
     if (!A.mural || !mural.length) continue;
+    const li = lots.indexOf(A);
     const t = mural[mi++ % mural.length];
     const { za, zb, y0, y1 } = A.mural;
     const s = Math.min((zb - za) / t.image.width, (y1 - y0) / t.image.height);
@@ -41,6 +48,7 @@ export function buildSigns(scene, tex, lots, colliders, Q) {
     m.receiveShadow = true;
     m.layers.enable(MIRROR_LAYER);
     group.add(m);
+    own(m, li);
   }
   const sorted = lots.slice().sort((a, b) => b.z1 - a.z1);
   for (let i = 0; i + 1 < sorted.length && mural.length; i++) {
@@ -64,6 +72,8 @@ export function buildSigns(scene, tex, lots, colliders, Q) {
     m.receiveShadow = true;
     m.layers.enable(MIRROR_LAYER);
     group.add(m);
+    // (on the taller one's side wall)
+    own(m, lots.indexOf(face < 0 ? A : B));
   }
 
   // ---- billboards on the beach, turned toward the street: on two legs, a walkway under, three lamps over
