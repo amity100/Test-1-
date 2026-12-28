@@ -10,6 +10,7 @@ import os
 import sys
 
 import bpy  # (first: it brings bmesh and mathutils with it)
+import bmesh
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -583,6 +584,119 @@ def tub_walls(g, sp):
         g.poly(q if d > 0 else list(reversed(q)), 'leather', SEAT)
 
 
+# ------------------------------------------------------------------------------------------------ the motorbike
+# (the reference has one in the traffic: a rider on a sports bike, leaning into its bars) - its front toward -z like the cars',
+# its two wheels on the middle line (track 0: the page puts one wheel on each axle), the rider part of it
+MOTO = dict(name='moto', L=2.1, R=0.31, tw=0.15, track=0.0, axles=(0.162, 0.838))
+
+
+def blob(g, c, r, slot, mat='paint', seg=12, rings=8, xf=None):
+    """An ellipsoid at c, its radii r (x, y, z) - turned by xf (a 3 x 3) if given - shaded smooth."""
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=rings, radius=1.0)
+    for v in bm.verts:
+        q = Vector((v.co.x * r[0], v.co.z * r[1], v.co.y * r[2]))
+        if xf is not None:
+            q = xf @ q
+        v.co = Vector(c) + q
+    for f in bm.faces:
+        f.smooth = True
+    g.add_bm(bm, mat, slot)
+    bm.free()
+
+
+def moto(sp):
+    g = Geo()
+    lo = LO[0]
+    n = 8 if lo else 14
+    R = sp['R']
+    zf, zr = -0.71, 0.71
+    V = Vector
+    # the frame: twin spars from the steering head down round the engine to the swingarm's pivot
+    for s in (-1, 1):
+        g.tube([V((s * 0.03, 0.93, -0.42)), V((s * 0.12, 0.8, -0.26)), V((s * 0.14, 0.62, -0.02)), V((s * 0.12, 0.44, 0.14))],
+               0.026, n=6, mat='metal', slot=TRIM, caps=False)
+    # the engine: its block, the cylinders leaning forward, their fins; the radiator in front of it
+    g.box((-0.15, 0.24, -0.3), (0.15, 0.5, 0.1), 0.03, 2, 'metal', DISC)
+    for k in range(3 if lo else 6):
+        y = 0.52 + k * 0.035 * (2 if lo else 1)
+        g.box((-0.13, y, -0.34 + k * 0.012), (0.13, y + 0.018, -0.08 + k * 0.008), 0.004, 1, 'metal', CHROME if k % 2 else DISC)
+    g.box((-0.17, 0.42, -0.43), (0.17, 0.74, -0.385), 0.012, 1, 'rubber', GRILLE)
+    # the tank, long and rounded, from behind the steering head to the seat; a belly pan under the engine
+    blob(g, (0, 0.88, -0.19), (0.17, 0.115, 0.27), PAINT, 'carpaint', seg=n + 4, rings=n // 2 + 3)
+    blob(g, (0, 0.27, -0.12), (0.17, 0.08, 0.3), PAINT, 'carpaint', seg=n, rings=n // 2 + 1)
+    # the seat stepping up to the pillion's; the tail's shell under it, rising to its light; the plate on its hugger
+    g.box((-0.13, 0.83, -0.02), (0.13, 0.895, 0.36), 0.03, 1 if lo else 2, 'leather', SEAT)
+    g.box((-0.1, 0.86, 0.34), (0.1, 0.94, 0.55), 0.028, 1 if lo else 2, 'leather', SEAT)
+    blob(g, (0, 0.83, 0.42), (0.13, 0.075, 0.37), PAINT, 'carpaint', seg=n, rings=n // 2 + 1)
+    g.box((-0.065, 0.83, 0.775), (0.065, 0.875, 0.8), 0.008, 1, 'neon', LIGHT_R)
+    g.box((-0.02, 0.62, 0.62), (0.02, 0.8, 0.7), 0.006, 1, 'rubber', TRIM)
+    g.box((-0.09, 0.6, 0.7), (0.09, 0.7, 0.712), 0.006, 1, 'paint', PLATE)
+    # the fork: two legs raked back from the top clamp to the front axle, chrome above, black sliders below; the clamps
+    top, ax = V((0, 1.0, -0.4)), V((0, R, zf))
+    for s in (-1, 1):
+        o = V((s * 0.085, 0, 0))
+        mid = top + (ax - top) * 0.55
+        g.cyl(top + o, mid + o, 0.024, n=n, mat='chrome', slot=CHROME, caps=True)
+        g.cyl(mid + o, ax + o + V((0, 0.03, 0)), 0.033, n=n, mat='rubber', slot=TRIM, caps=True)
+    g.box((-0.12, 0.97, -0.43), (0.12, 1.01, -0.37), 0.01, 1, 'metal', DISC)
+    # the front guard over the wheel, an arc of it
+    pts = []
+    for k in range(9):
+        a = math.radians(60 + 95 * k / 8)
+        pts.append((R + (R + 0.05) * math.sin(a), zf + (R + 0.05) * math.cos(a)))
+    for (ya, za), (yb, zb) in zip(pts, pts[1:]):
+        g.poly([V((-0.075, ya, za)), V((0.075, ya, za)), V((0.075, yb, zb)), V((-0.075, yb, zb))], 'carpaint', PAINT, smooth=True)
+        g.poly([V((-0.075, yb, zb)), V((0.075, yb, zb)), V((0.075, ya, za)), V((-0.075, ya, za))], 'carpaint', PAINT, smooth=True)
+    # the headlight in its chrome shell, the small screen over it, the clocks
+    g.cyl((0, 0.97, -0.54), (0, 0.97, -0.63), 0.085, 0.092, n=n + 2, mat='chrome', slot=CHROME, caps=False)
+    g.cyl((0, 0.97, -0.631), (0, 0.97, -0.633), 0.082, n=n + 2, mat='neon', slot=LIGHT_F, caps=True)
+    g.box((-0.12, 1.06, -0.6), (0.12, 1.2, -0.585), 0.01, 1, 'glass', GLASS)
+    g.box((-0.07, 1.03, -0.5), (0.07, 1.07, -0.44), 0.01, 1, 'rubber', TRIM)
+    # the bars, their grips, the mirrors
+    g.tube([V((-0.34, 1.075, -0.44)), V((-0.15, 1.04, -0.43)), V((0.15, 1.04, -0.43)), V((0.34, 1.075, -0.44))], 0.013, n=6,
+           mat='chrome', slot=CHROME, caps=True)
+    for s in (-1, 1):
+        g.cyl((s * 0.27, 1.068, -0.44), (s * 0.37, 1.08, -0.445), 0.02, n=8, mat='rubber', slot=TRIM)
+        g.cyl((s * 0.22, 1.06, -0.44), (s * 0.27, 1.26, -0.47), 0.007, n=5, mat='chrome', slot=CHROME, caps=False)
+        blob(g, (s * 0.29, 1.28, -0.475), (0.055, 0.035, 0.015), TRIM, 'rubber', seg=8, rings=5)
+    # the exhaust: its pipe down from the cylinders under the engine and up to the silencer by the tail, on the right
+    g.tube([V((0.08, 0.5, -0.36)), V((0.13, 0.25, -0.3)), V((0.16, 0.2, -0.05)), V((0.17, 0.3, 0.25)), V((0.18, 0.42, 0.4))],
+           0.028, n=7, mat='chrome', slot=CHROME, caps=False)
+    g.cyl((0.18, 0.41, 0.36), (0.195, 0.53, 0.7), 0.062, 0.05, n=n, mat='chrome', slot=CHROME, caps=True)
+    g.cyl((0.195, 0.531, 0.701), (0.196, 0.533, 0.705), 0.035, n=n, mat='rubber', slot=TRIM, caps=True)
+    # the swingarm to the rear axle, the shock and its red spring, the chain down the left, the pegs
+    for s in (-1, 1):
+        g.box((s * 0.1 - 0.025, 0.3, 0.14), (s * 0.1 + 0.025, 0.4, zr + 0.03), 0.012, 1, 'metal', DISC)
+    g.cyl((0, 0.46, 0.22), (0, 0.8, 0.1), 0.022, n=8, mat='chrome', slot=CHROME)
+    g.cyl((0, 0.52, 0.2), (0, 0.72, 0.13), 0.035, n=8, mat='paint', slot=CALIPER, caps=False)
+    g.box((-0.15, 0.27, -0.02), (-0.13, 0.36, zr), 0.005, 1, 'rubber', TRIM)
+    for s in (-1, 1):
+        g.cyl((s * 0.14, 0.43, 0.08), (s * 0.24, 0.43, 0.08), 0.015, n=6, mat='metal', slot=DISC)
+
+    # the rider: leaning into the bars, his knees against the tank, his boots on the pegs - a helmet, a leather jacket, jeans
+    hip, sh = V((0, 0.99, 0.19)), V((0, 1.42, -0.1))
+    d = (sh - hip).normalized()
+    xf = Matrix.Rotation(math.atan2(d.z, d.y), 3, 'X')
+    seg, rg = (10, 7) if lo else (16, 10)
+    blob(g, hip, (0.175, 0.1, 0.135), STRIPE2, 'paint', seg=seg, rings=rg, xf=xf)
+    blob(g, hip + (sh - hip) * 0.35, (0.165, 0.15, 0.12), DASH, 'leather', seg=seg, rings=rg, xf=xf)
+    blob(g, hip + (sh - hip) * 0.78, (0.2, 0.17, 0.13), DASH, 'leather', seg=seg, rings=rg, xf=xf)
+    g.cyl((0, 1.44, -0.11), (0, 1.52, -0.15), 0.055, n=8, mat='rubber', slot=TRIM)
+    blob(g, (0, 1.61, -0.17), (0.135, 0.145, 0.155), STRIPE, 'carpaint', seg=seg, rings=rg)
+    blob(g, (0, 1.595, -0.265), (0.105, 0.055, 0.06), GLASS, 'glass', seg=seg, rings=rg)
+    for s in (-1, 1):
+        shp, elb, wr = V((s * 0.19, 1.39, -0.09)), V((s * 0.3, 1.2, -0.26)), V((s * 0.33, 1.08, -0.42))
+        g.tube([shp, (shp + elb) / 2, elb], lambda t: 0.062 - 0.012 * t, n=8, mat='leather', slot=DASH, caps=True)
+        g.tube([elb, (elb + wr) / 2, wr], lambda t: 0.05 - 0.01 * t, n=8, mat='leather', slot=DASH, caps=True)
+        blob(g, (s * 0.335, 1.075, -0.445), (0.042, 0.036, 0.055), TRIM, 'rubber', seg=8, rings=5)
+        hp, kn, an = V((s * 0.11, 0.95, 0.16)), V((s * 0.19, 0.87, -0.2)), V((s * 0.2, 0.48, 0.02))
+        g.tube([hp, (hp + kn) / 2, kn], lambda t: 0.08 - 0.02 * t, n=8, mat='paint', slot=STRIPE2, caps=True)
+        g.tube([kn, (kn + an) / 2, an], lambda t: 0.056 - 0.014 * t, n=8, mat='paint', slot=STRIPE2, caps=True)
+        g.box((s * 0.2 - 0.048, 0.38, -0.03), (s * 0.2 + 0.048, 0.52, 0.12), 0.02, 1, 'rubber', TRIM)
+    return g
+
+
 def car(sp):
     g = Geo()
     L = sp['L']
@@ -602,10 +716,11 @@ def main():
     reset()
     objs, offs, meta = [], [], {}
     k = 0
-    for lo, sp in [(False, x) for x in (GT, SEDAN, CONV, HYPER)] + [(True, x) for x in (GT, SEDAN, CONV, HYPER)]:
+    for lo, sp in [(False, x) for x in (GT, SEDAN, CONV, HYPER, MOTO)] + [(True, x) for x in (GT, SEDAN, CONV, HYPER, MOTO)]:
         LO[0] = lo
         sfx = '_lo' if lo else ''
-        for name, mk in ((sp['name'] + sfx, lambda sp=sp: car(sp)), (sp['name'] + '_wheel' + sfx, lambda sp=sp: wheel(sp))):
+        body = (lambda sp=sp: moto(sp)) if sp['name'] == 'moto' else (lambda sp=sp: car(sp))
+        for name, mk in ((sp['name'] + sfx, body), (sp['name'] + '_wheel' + sfx, lambda sp=sp: wheel(sp))):
             g = mk()
             off = (k * 12.0, 0, 0)
             k += 1
@@ -615,7 +730,7 @@ def main():
             offs.append(off)
             print(name, 'faces', len(g.F))
         L = sp['L']
-        meta[sp['name']] = dict(L=L, R=sp['R'], track=sp['track'], width=2 * max(v for _, v in sp['w']),
+        meta[sp['name']] = dict(L=L, R=sp['R'], track=sp['track'], width=2 * max(v for _, v in sp['w']) if 'w' in sp else 0.8,
                                 axles=[-L / 2 + sp['axles'][0] * L, -L / 2 + sp['axles'][1] * L])
     bake_ao(objs, samples=int(os.environ.get('AO_SAMPLES', '48')), dist=0.6, ground_y=0.0)
     for ob, off in zip(objs, offs):

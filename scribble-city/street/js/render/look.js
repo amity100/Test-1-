@@ -32,7 +32,7 @@ export const LOOK = {
   // (measured against the reference, 28.12, part by part: the whole picture's middle at 0.25 of white, its darkest twentieth at
   // 0.05 - a deep plum, never black - its colours at 0.55 saturation, leaning to magenta and red (hue 340-355), not to violet)
   sat: 1.0,
-  contrast: 1.04,
+  contrast: 1.12,
   lift: new THREE.Vector3(0.0016, 0.001, 0.0018),
   skySat: 1.3,
   // (the reference's shadows: plum and rose, the light gold)
