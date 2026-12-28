@@ -208,7 +208,7 @@ export function buildGround(tex) {
   const walkM = paint({ map: walk, normalMap: walkN, normalScale: 0.7, rough: 0.7, wet: 0.55, key: 'walk', color: new THREE.Color().setRGB(0.84, 0.82, 0.86, THREE.SRGBColorSpace) });
   const promM = paint({ map: prom, normalMap: promN, normalScale: 0.6, rough: 0.66, wet: 0.45, key: 'prom' });
   const curbM = paint({ color: new THREE.Color().setRGB(0.78, 0.72, 0.74, THREE.SRGBColorSpace), rough: 0.75, wet: 0.5, key: 'curb' });
-  const sandM = paint({ map: sand, normalMap: sandN, normalScale: 0.8, rough: 0.92, key: 'sand' });
+  const sandM = paint({ map: sand, normalMap: sandN, normalScale: 0.28, rough: 0.92, key: 'sand' });
 
   const add = (geo, mat, name, shadow = true) => {
     const m = new THREE.Mesh(geo, mat);
@@ -303,7 +303,15 @@ export function buildGround(tex) {
     sh.uniforms.uFogWarm = U.uFogWarm;
     sh.uniforms.uFogK = U.uFogK;
     sh.vertexShader = 'varying vec3 vSeaW;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSeaW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'varying vec3 vSeaW;\nuniform float uTime;\nuniform vec3 uSunDisc;\nuniform vec3 uSunCol;\nuniform vec3 uFogCool;\nuniform vec3 uFogWarm;\nuniform float uFogK;\n' + sh.fragmentShader
+    // (the sand's height under the water, as world/layout.js beachHeight has it: how deep the sea is over it)
+    const BEACH_H = `
+      float beachH(vec2 p) {
+        float t = clamp((p.x - ${SAND_X0.toFixed(2)}) / ${(WATER_X - SAND_X0).toFixed(2)}, 0.0, 1.0);
+        float dune = sin(t * 3.14159) * (0.18 + 0.1 * sin(p.y * 0.07) + 0.06 * sin(p.y * 0.23 + 1.3));
+        return ${SAND_TOP.toFixed(2)} - 0.35 * t + dune - max(p.x - ${WATER_X.toFixed(1)}, 0.0) * 0.04;
+      }
+    `;
+    sh.fragmentShader = 'varying vec3 vSeaW;\nuniform float uTime;\nuniform vec3 uSunDisc;\nuniform vec3 uSunCol;\nuniform vec3 uFogCool;\nuniform vec3 uFogWarm;\nuniform float uFogK;\n' + BEACH_H + sh.fragmentShader
       .replace('#include <normal_fragment_maps>', `
         vec2 suv1 = vSeaW.xz / 37.0 + vec2(uTime * 0.011, uTime * 0.004);
         vec2 suv2 = vSeaW.xz / 13.0 + vec2(-uTime * 0.017, uTime * 0.013);
@@ -313,6 +321,20 @@ export function buildGround(tex) {
         vec3 wN = normalize(vec3(sn.x, sn.z, -sn.y));
         normal = normalize((viewMatrix * vec4(wN, 0.0)).xyz);`)
       .replace('#include <opaque_fragment>', `
+        {
+          // the shallows: the sand showing warm through them; the waves coming in, lines of foam that break as they near the
+          // shore, the wash at its very edge
+          float depth = -0.8 - beachH(vSeaW.xz);
+          float shw = 1.0 - smoothstep(0.0, 0.22, depth);
+          outgoingLight = mix(outgoingLight, vec3(0.42, 0.3, 0.3), shw * 0.5);
+          float ph = depth * 42.0 + uTime * 0.9 + sin(vSeaW.z * 0.045) * 1.6 + sin(vSeaW.z * 0.13 + 2.0) * 0.6;
+          float wline = smoothstep(0.84, 0.98, sin(ph));
+          float zone = smoothstep(0.0, 0.03, depth) * (1.0 - smoothstep(0.12, 0.35, depth));
+          float edge = 1.0 - smoothstep(0.0, 0.025, depth);
+          float brk = 0.55 + 0.45 * sin(vSeaW.z * 0.9 + vSeaW.x * 0.3 + uTime * 0.6) * sin(vSeaW.z * 2.3 - uTime * 0.4);
+          float foam = clamp((wline * zone + edge * (0.65 + 0.35 * sin(uTime * 0.8 + vSeaW.z * 0.07))) * brk, 0.0, 1.0);
+          outgoingLight = mix(outgoingLight, vec3(0.95, 0.8, 0.8), foam * 0.8);
+        }
         {
           vec3 Vw = normalize(cameraPosition - vSeaW);
           vec3 Rw = reflect(-Vw, wN);

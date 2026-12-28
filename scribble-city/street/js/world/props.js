@@ -7,7 +7,8 @@ import { paint, physical, U } from '../render/mats.js';
 import { MIRROR_LAYER } from '../render/mirror.js';
 import { LOOK } from '../render/look.js';
 import { decode, neonMat } from './kit.js';
-import { CURB, PROM_X1, STREET_X0, STREET_X1, WALK_X0, Z0, Z1, beachHeight, crossAt, PIER } from './layout.js';
+import { CURB, PROM_X1, STREET_X0, STREET_X1, WALK_X0, Z0, Z1, beachHeight, crossAt, PIER, beachSpots } from './layout.js';
+import { mergeGeometries } from '../lib/utils/BufferGeometryUtils.js';
 
 const C = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 // the props' slots (tools/street/bl_props.py): iron, brass, marble, rattan, umbrella A and B, terracotta, stone, wood, glow,
@@ -315,6 +316,74 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
   // (and one where the reference has it: seen from the start, down on the sand before the wheel)
   huts.push({ x: 33, y: beachHeight(33, -45) - 0.1, z: -45, rot: 0 });
   many('hut', huts, { chunk: 1000 });
+
+  // ---- the beach's life (world/layout.js beachSpots): striped umbrellas, towels laid out, loungers under them - the people on
+  // them and at the water's edge are world/crowd.js's
+  {
+    const B = beachSpots();
+    const beachM = paint({ rough: 0.86, side: THREE.DoubleSide, key: 'pr-beach' });
+    const HUES = [C(0.92, 0.2, 0.42), C(0.12, 0.55, 0.66), C(0.98, 0.62, 0.18), C(0.46, 0.24, 0.66), C(0.9, 0.32, 0.2), C(0.2, 0.62, 0.5),
+      C(0.96, 0.82, 0.36)];
+    const WHITE = C(0.96, 0.94, 0.9);
+    // an umbrella: eight panels, every other one in its colour (the others white), on a pole into the sand
+    const panels = (odd) => {
+      const pos = [];
+      const n = 8, R = 1.2, y0 = 2.0, y1 = 2.34;
+      for (let k = 0; k < n; k++) {
+        if ((k % 2 === 1) !== odd) continue;
+        const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2;
+        // (each panel sagging a little between its ribs)
+        const am = (a0 + a1) / 2;
+        pos.push(0, y1, 0, Math.cos(a0) * R, y0, Math.sin(a0) * R, Math.cos(am) * R * 0.97, y0 + 0.03, Math.sin(am) * R * 0.97);
+        pos.push(0, y1, 0, Math.cos(am) * R * 0.97, y0 + 0.03, Math.sin(am) * R * 0.97, Math.cos(a1) * R, y0, Math.sin(a1) * R);
+        // its valance: a short band hanging from the rim
+        for (const [b0, b1] of [[a0, am], [am, a1]]) {
+          const p0 = [Math.cos(b0) * R, y0, Math.sin(b0) * R], p1 = [Math.cos(b1) * R, y0, Math.sin(b1) * R];
+          pos.push(...p0, p0[0], y0 - 0.12, p0[2], ...p1, ...p1, p0[0], y0 - 0.12, p0[2], p1[0], y0 - 0.12, p1[2]);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.computeVertexNormals();
+      return g;
+    };
+    const pole = new THREE.CylinderGeometry(0.025, 0.025, 2.7, 6, 1, true).translate(0, 1.05, 0).toNonIndexed();
+    const umbA = panels(false);
+    const umbB = mergeGeometries([panels(true), pole.deleteAttribute('uv') && pole]);
+    // a towel: a thin cloth on the sand; a lounger: its frame, the seat and the raised back
+    const towel = new THREE.BoxGeometry(0.9, 0.02, 1.8).toNonIndexed();
+    towel.deleteAttribute('uv');
+    const loungerParts = [
+      new THREE.BoxGeometry(0.66, 0.05, 1.25).translate(0, 0.36, 0.25),
+      new THREE.BoxGeometry(0.66, 0.05, 0.75).rotateX(-0.95).translate(0, 0.62, -0.62),
+      ...[[-0.3, 0.75], [0.3, 0.75], [-0.3, -0.3], [0.3, -0.3]].map(([x, z]) => new THREE.BoxGeometry(0.04, 0.36, 0.04).translate(x, 0.18, z)),
+    ].map((g) => {
+      const n = g.toNonIndexed();
+      n.deleteAttribute('uv');
+      return n;
+    });
+    const lounger = mergeGeometries(loungerParts);
+    const set = (geo, list, place, colour) => {
+      if (!list.length) return;
+      const im = new THREE.InstancedMesh(geo, beachM, list.length);
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+      list.forEach((it, i) => {
+        const [x, y, z, rx, ry, rz] = place(it);
+        q.setFromEuler(e.set(rx, ry, rz));
+        im.setMatrixAt(i, m.compose(p.set(x, y, z), q, one));
+        im.setColorAt(i, colour(it));
+      });
+      im.castShadow = true;
+      im.receiveShadow = true;
+      im.layers.enable(MIRROR_LAYER);
+      scene.add(im);
+    };
+    const umbs = Q.phone ? B.umbrellas.filter((_, i) => i % 2 === 0) : B.umbrellas;
+    set(umbA, umbs, (u) => [u.x, beachHeight(u.x, u.z) - 0.2, u.z, u.tilt, u.hue, 0], (u) => HUES[u.hue % HUES.length]);
+    set(umbB, umbs, (u) => [u.x, beachHeight(u.x, u.z) - 0.2, u.z, u.tilt, u.hue, 0], () => WHITE);
+    set(towel, B.towels, (t) => [t.x, beachHeight(t.x, t.z) + 0.012, t.z, 0, t.rot, 0], (t) => HUES[t.hue % HUES.length]);
+    set(lounger, B.loungers, (l) => [l.x, beachHeight(l.x, l.z) - 0.04, l.z, 0, l.rot, 0], () => WHITE);
+  }
 
   // ---- the ferris wheel on the sand at the end of the boulevard, turning; its cabins hang down from it
   const WH = 21.0, WR = 17.0;

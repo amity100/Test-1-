@@ -6,7 +6,7 @@
 // per person, dresses each one differently (the person's row in the instance colour's red).
 import * as THREE from 'three';
 import { paint } from '../render/mats.js';
-import { CURB, PROM_X1, STREET_X0, STREET_X1, WALK_X0, Z0, Z1, CROSS, crossAt, blocked, groundHeight } from './layout.js';
+import { CURB, PROM_X1, STREET_X0, STREET_X1, WALK_X0, Z0, Z1, CROSS, crossAt, blocked, groundHeight, beachHeight, beachSpots } from './layout.js';
 
 // (the ground under a person: the sidewalks' and the promenade's height, the road's, the paper's where a house was)
 const groundY = (x, z) => Math.max(0, groundHeight(x, z));
@@ -209,6 +209,22 @@ export function buildCrowd(scene, gltf, seats, colliders, Q, gltfLo = null) {
     statics.push(person({ pose: 'stand', x: x + 0.85, y: CURB, z: z + (r() - 0.5) * 0.3, rot: Math.PI / 2 + (r() - 0.5) * 0.4, s: 0.95 + r() * 0.1 }));
   }
   for (const p of statics) if (p.pose === 'stand') colliders.push({ x: p.x, z: p.z, r: 0.3 });
+  // ---- the beach (world/layout.js beachSpots): back in the loungers under the umbrellas, a drink in hand; standing at the water's
+  // edge looking out to sea, alone or a few together (none of them in anybody's way: the sand is past the railing)
+  {
+    const B = beachSpots();
+    for (const l of B.loungers) {
+      if (!l.taken || (Q.phone && r() < 0.5)) continue;
+      // (sat back on the seat, just in front of the raised back: the seat 0.35 m over the sand, a chair's 0.51)
+      const fx = Math.sin(l.rot), fz = Math.cos(l.rot);
+      const x = l.x - fx * 0.05, z = l.z - fz * 0.05;
+      statics.push(person({ pose: 'sit_b', x, y: beachHeight(x, z) - 0.165, z, rot: l.rot + Math.PI, s: 0.95 + r() * 0.08, beach: true }));
+    }
+    for (const w of B.waders) {
+      if (Q.phone && r() < 0.4) continue;
+      statics.push(person({ pose: 'stand', x: w.x, y: beachHeight(w.x, w.z) - 0.03, z: w.z, rot: w.rot, s: 0.94 + r() * 0.1, beach: true }));
+    }
+  }
 
   // ---- walking: along the hotels' sidewalk, between the terraces and the curb's palms, and along the promenade between its
   // two rows of palms; each its own pace, either way
@@ -444,7 +460,7 @@ export function buildCrowd(scene, gltf, seats, colliders, Q, gltfLo = null) {
       const dx = p.x + (p.ox || 0) - e.x, dz = p.z - e.z;
       return Math.hypot(dx, dz);
     };
-    for (const p of [...agents, ...statics.filter((q) => !q.dyn)]) {
+    for (const p of [...agents, ...statics.filter((q) => !q.dyn && !q.beach)]) {
       const d = near(p);
       if (d > R) continue;
       if (!p.dyn) wake(p);
