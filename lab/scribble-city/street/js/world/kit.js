@@ -124,11 +124,14 @@ export function decode(geo, palettes) {
   const n = col.count;
   const ao = new Float32Array(n);
   const rgb = new Float32Array(n * 3);
+  // (each corner's house kept: a house can be taken out of the merged mesh - world/edit.js)
+  const lots = new Uint8Array(n);
   const c = new THREE.Color();
   for (let i = 0; i < n; i++) {
     ao[i] = col.getX(i);
     const slot = Math.round(col.getY(i) * 255);
     const lot = Math.round(col.getZ(i) * 255);
+    lots[i] = lot;
     const p = palettes(lot);
     c.copy(p[slot] || p[0]);
     // (the colours are given in sRGB: Color keeps them linear inside)
@@ -138,9 +141,14 @@ export function decode(geo, palettes) {
   }
   geo.setAttribute('_ao', new THREE.BufferAttribute(ao, 1));
   geo.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+  geo.userData.lot = lots;
 }
 
 // a model from Blender, its meshes given our materials, the corners' light and the palette
+export function kitMats(tex) {
+  return mats(tex);
+}
+
 export function adopt(root, tex, palettes, opts = {}) {
   const M = mats(tex);
   const meshes = [];

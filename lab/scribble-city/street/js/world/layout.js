@@ -58,10 +58,17 @@ export function groundHeight(x, z) {
   return CURB;
 }
 
+// the houses rubbed out (world/edit.js): where one stood, the paper's ground, open to walk on
+export const OPEN = [];
+function openAt(x, z) {
+  for (const o of OPEN) if (z > o.z0 && z < o.z1 && x > o.x0) return true;
+  return false;
+}
+
 // where nobody can walk: inside the buildings (between the cross streets, west of their fronts), over the promenade's railing
 // (but along the pier), and the sea
 export function blocked(x, z) {
-  if (x < WALK_X0 + 0.35 && !crossAt(z, 5 - 0.35)) return true;
+  if (x < WALK_X0 + 0.35 && !crossAt(z, 5 - 0.35) && !openAt(x, z)) return true;
   if (x > PROM_X1 - 0.4 && !(Math.abs(z - PIER.z) < PIER.half - 0.5 && x < PIER.x1 - 1)) return true;
   return false;
 }
