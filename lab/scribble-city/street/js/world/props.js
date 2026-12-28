@@ -303,6 +303,8 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
   // ---- the lifeguards' huts down on the sand
   const huts = [];
   for (let z = Z1 - 30; z > Z0 - 200; z -= 140) if (Math.abs(z - PIER.z) > 20) huts.push({ x: 40, y: beachHeight(40, z) - 0.1, z, rot: 0 });
+  // (and one where the reference has it: seen from the start, down on the sand before the wheel)
+  huts.push({ x: 33, y: beachHeight(33, -45) - 0.1, z: -45, rot: 0 });
   many('hut', huts, { chunk: 1000 });
 
   // ---- the ferris wheel on the sand at the end of the boulevard, turning; its cabins hang down from it
@@ -346,6 +348,47 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
   blimp.position.set(38, 105, -420);
   scene.add(blimp);
 
+  // ---- sailboats out on the sea, as in the reference beyond the wheel: a white hull, its mast, the mainsail and the jib lit by
+  // the sun going down; rocking on the swell
+  const boats = [];
+  {
+    const hullS = new THREE.Shape();
+    hullS.moveTo(-3.4, -1.05);
+    hullS.lineTo(2.2, -1.05);
+    hullS.quadraticCurveTo(3.6, -0.7, 4.2, 0);
+    hullS.quadraticCurveTo(3.6, 0.7, 2.2, 1.05);
+    hullS.lineTo(-3.4, 1.05);
+    hullS.lineTo(-3.4, -1.05);
+    const hull = new THREE.ExtrudeGeometry(hullS, { depth: 0.95, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.12, bevelSegments: 2 });
+    // (laid flat: its outline in x-z, its depth up)
+    hull.rotateX(-Math.PI / 2);
+    const tri = (a, b, c) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c], 3));
+      g.computeVertexNormals();
+      return g;
+    };
+    const main = tri([-0.15, 1.5, 0], [-0.15, 11.5, 0], [-3.6, 1.5, 0]);
+    const jib = tri([0.05, 1.3, 0], [0.05, 10.2, 0], [4.0, 1.2, 0]);
+    const mast = new THREE.CylinderGeometry(0.07, 0.09, 11.4, 6);
+    mast.translate(-0.05, 6.6, 0);
+    const boom = new THREE.CylinderGeometry(0.06, 0.06, 3.6, 5);
+    boom.rotateZ(Math.PI / 2);
+    boom.translate(-1.9, 1.45, 0);
+    const white = paint({ color: new THREE.Color().setRGB(0.92, 0.9, 0.88, THREE.SRGBColorSpace), rough: 0.55, key: 'pr-boat' });
+    const sail = paint({ color: new THREE.Color().setRGB(0.98, 0.95, 0.9, THREE.SRGBColorSpace), rough: 0.8, side: THREE.DoubleSide, key: 'pr-sail' });
+    const dark = paint({ color: new THREE.Color().setRGB(0.12, 0.1, 0.14, THREE.SRGBColorSpace), rough: 0.5, key: 'pr-mast' });
+    // (where the start's view sees the sea open: between the palms by the billboard and the wheel)
+    for (const [x, z, yaw, k] of [[105, -275, 0.6, 0], [174, -374, -0.4, 1.7], [254, -491, 1.1, 3.1]]) {
+      const b = new THREE.Group();
+      b.add(new THREE.Mesh(hull, white), new THREE.Mesh(main, sail), new THREE.Mesh(jib, sail), new THREE.Mesh(mast, dark), new THREE.Mesh(boom, dark));
+      b.position.set(x, -1.05, z);
+      b.rotation.y = yaw;
+      scene.add(b);
+      boats.push({ b, x, z, yaw, k });
+    }
+  }
+
   // ---- the lamps' light: a few lights, always the same few (a different number would rebuild every shader), moved to the
   // lamps nearest the player
   const NL = Q.lampLights;
@@ -378,6 +421,13 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
       blimp.position.z = -420 + Math.cos(t * 0.008) * 60;
       blimp.position.y = 105 + Math.sin(t * 0.21) * 1.5;
       blimp.rotation.y = 0.25 + Math.sin(t * 0.01) * 0.2;
+      for (const B of boats) {
+        B.b.position.y = -1.05 + Math.sin(t * 0.8 + B.k) * 0.09;
+        B.b.rotation.z = Math.sin(t * 0.62 + B.k) * 0.05;
+        B.b.rotation.x = Math.sin(t * 0.47 + B.k * 2) * 0.03;
+        // (sailing, slowly, along the coast)
+        B.b.position.z = B.z + Math.sin(t * 0.004 + B.k) * 40;
+      }
       if (cam) {
         for (const n of near) {
           const dx = n.x - cam.position.x, dz = n.z - cam.position.z;
