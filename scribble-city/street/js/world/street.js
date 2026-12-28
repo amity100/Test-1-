@@ -30,7 +30,10 @@ export function buildStreet(scene, models, tex, ctx) {
   // (what happens on the street - a thing drawn, a house rubbed out, a crash - for the people to see: world/edit.js tells it)
   const events = [];
   crowd.events = events;
-  if (cars) cars.peds = crowd.onRoad;
+  if (cars) {
+    cars.peds = crowd.onRoad;
+    crowd.cars = cars.movers;
+  }
   return {
     colliders,
     palms,

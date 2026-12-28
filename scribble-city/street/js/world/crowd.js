@@ -6,7 +6,7 @@
 // per person, dresses each one differently (the person's row in the instance colour's red).
 import * as THREE from 'three';
 import { paint } from '../render/mats.js';
-import { CURB, PROM_X1, STREET_X1, WALK_X0, Z0, Z1, crossAt, blocked, groundHeight } from './layout.js';
+import { CURB, PROM_X1, STREET_X0, STREET_X1, WALK_X0, Z0, Z1, CROSS, crossAt, blocked, groundHeight } from './layout.js';
 
 // (the ground under a person: the sidewalks' and the promenade's height, the road's, the paper's where a house was)
 const groundY = (x, z) => Math.max(0, groundHeight(x, z));
@@ -470,10 +470,44 @@ export function buildCrowd(scene, gltf, seats, colliders, Q, gltfLo = null) {
   };
   let lastEv = 0;
   out.agents = agents;
+  out.statics = statics;
   out.events = null;
   out.sights = null;
   out.onRoad = [];
+  // (the traffic's moving cars, from world/street.js: for those waiting at a crossing)
+  out.cars = null;
   let sightT = 0;
+
+  // ---- their own lives, besides: two who know each other stop to talk; on the promenade some stop at its wall to watch the sun
+  // go down; at the zebra crossings some cross to the other side - to the curb, a look the way the cars come, over when the road
+  // is clear; and those standing about turn to look at the hero as he comes by
+  let clock = 0, heroT = 0;
+  const zb = new Map();
+  const ZEB = CROSS.flatMap((c) => [c.z - c.half - 1.9, c.z + c.half + 1.9]);
+  // (a moving car coming to the crossing at z, or on it: not yet)
+  const roadClear = (z) => {
+    if (!out.cars) return true;
+    for (const c of out.cars) {
+      if (c.wreck || c.v < 0.5) continue;
+      const ahead = (z - c.g.position.z) * c.lane.dir;
+      if (ahead > -3.5 && ahead < 8 + c.v * 2.4) return false;
+    }
+    return true;
+  };
+  const startCross = (w, zz) => {
+    const hotel = w.x < STREET_X0;
+    const x0 = hotel ? STREET_X0 - 0.45 : STREET_X1 + 0.45, x1 = hotel ? STREET_X1 + 0.6 : STREET_X0 - 0.6;
+    let z = null;
+    for (const o of [0, 0.6, -0.6, 1.1, -1.1]) if (freeAt(x0, zz + o) && freeAt(x1, zz + o)) { z = zz + o; break; }
+    if (z === null) return false;
+    w.x += w.ox;
+    w.ox = 0;
+    w.cross = { x0, x1, z, ph: 0, wait: 0, clear: 0, t: 0, lane: hotel ? STREET_X1 + 3.2 + r2() * 2.4 : WALK_X0 + 3.5 + r2() * 1.5,
+      // (looking the way the near lane's cars come from, and a little across)
+      look: hotel ? Math.atan2(-0.6, 0.8) : Math.atan2(0.6, -0.8) };
+    set(w, 'cross');
+    return true;
+  };
 
   out.update = (dt, t, cam, player) => {
     if (!cam) return;
@@ -493,6 +527,76 @@ export function buildCrowd(scene, gltf, seats, colliders, Q, gltfLo = null) {
       bucketsT = 0;
     }
     moving = colliders.filter((c) => c.drawn || c.wreck);
+    const dtq = Math.min(dt, 0.1);
+    clock += dtq;
+    // (who is where along the street, by 3 m)
+    for (const L of zb.values()) L.length = 0;
+    for (const a of agents) {
+      const k = Math.floor(a.z / 3);
+      let L = zb.get(k);
+      if (!L) zb.set(k, (L = []));
+      L.push(a);
+    }
+    for (const w of agents) {
+      if (w.st !== 'lane' || w.home || w.delay > 0) continue;
+      const nz = w.z + w.dir * w.speed * dtq;
+      // a zebra crossing reached: some go over
+      let crossed = false;
+      for (const zz of ZEB) {
+        if ((zz - w.z) * w.dir > 0 && (zz - nz) * w.dir <= 0) {
+          if (clock > (w.crossT || 0) && r2() < 0.4) crossed = startCross(w, zz);
+          w.crossT = Math.max(w.crossT || 0, clock + 4);
+          break;
+        }
+      }
+      if (crossed) continue;
+      // on the promenade: now and then, to its wall to look at the sea
+      if (w.x > STREET_X1 && clock > (w.gazeT || 0) && r2() < dtq * 0.006) {
+        const tx = PROM_X1 - 0.75 - r2() * 0.3, tz = w.z + w.dir * (1.5 + r2() * 2);
+        if (freeAt(tx, tz)) {
+          w.x += w.ox;
+          w.ox = 0;
+          w.there = false;
+          set(w, 'gaze', { time: 8 + r2() * 14, tx, tz });
+          continue;
+        }
+        w.gazeT = clock + 5;
+      }
+      // two meeting, coming the other way: once in a while they know each other
+      const L = zb.get(Math.floor(w.z / 3));
+      for (const o of L) {
+        if (o === w || o.st !== 'lane' || o.home || o.dir === w.dir || o.delay > 0) continue;
+        const az = (o.z - w.z) * w.dir;
+        if (az <= 0 || az > 1.3) continue;
+        if (Math.abs(o.x + o.ox - w.x - w.ox) > 1.4 || w.lastMet === o) continue;
+        w.lastMet = o;
+        o.lastMet = w;
+        if (clock > (w.chatT || 0) && clock > (o.chatT || 0) && r2() < 0.14) {
+          const T = 5 + r2() * 9;
+          for (const [a, b] of [[w, o], [o, w]]) {
+            a.x += a.ox;
+            a.ox = 0;
+            set(a, 'chat', { time: T + r2() * 0.6, ex: b.x, ez: b.z });
+            a.mate = b;
+          }
+        }
+        break;
+      }
+    }
+    // those standing about (at the bars, on the promenade) look up at the hero coming by
+    heroT += dtq;
+    if (player && heroT > 0.3) {
+      heroT = 0;
+      for (const p of statics) {
+        if (p.dyn || p.pose !== 'stand' || clock < (p.lookT || 0)) continue;
+        const d2 = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2;
+        if (d2 > 3.4 * 3.4) continue;
+        p.lookT = clock + 14 + r2() * 16;
+        wake(p);
+        set(p, 'watch', { delay: 0.15 + r2() * 0.4, time: 1.8 + r2() * 2.4, ex: player.pos.x, ez: player.pos.z });
+        p.hero = true;
+      }
+    }
     if (staticsDirty || (cx - lastX) ** 2 + (cz - lastZ) ** 2 > 16) {
       gather(cx, cz);
       lastX = cx;
@@ -534,6 +638,27 @@ export function buildCrowd(scene, gltf, seats, colliders, Q, gltfLo = null) {
           let want = 0;
           const dz = (pz - w.z) * w.dir, dx = px - (w.x + w.ox);
           if (dz > -0.5 && dz < 3.5 && Math.abs(dx) < 1.0) want = dx > 0 ? -1.1 : 1.1;
+          // (and the others on the sidewalk: those coming the other way passed on the right, those slower overtaken, those
+          // stood still gone round)
+          {
+            const kz = Math.floor(w.z / 3);
+            for (let j = kz - 1; j <= kz + 1; j++) {
+              const L = zb.get(j);
+              if (!L) continue;
+              for (const o of L) {
+                if (o === w) continue;
+                const az = (o.z - w.z) * w.dir;
+                if (az <= 0 || az > 2.8) continue;
+                const ax = o.x + (o.st === 'lane' ? o.ox : 0) - (w.x + w.ox);
+                if (Math.abs(ax) > 0.75) continue;
+                let side;
+                if (o.st === 'lane' && o.dir !== w.dir) side = w.dir < 0 ? 0.55 : -0.55;
+                else if (o.st === 'lane' && o.speed >= w.speed) continue;
+                else side = ax > 0 ? -0.65 : 0.65;
+                if (Math.abs(side) > Math.abs(want)) want = side;
+              }
+            }
+          }
           let wall = false;
           for (const c of moving) {
             const az = (c.z - w.z) * w.dir;
@@ -591,13 +716,92 @@ export function buildCrowd(scene, gltf, seats, colliders, Q, gltfLo = null) {
         } else if (w.st === 'watch') {
           standing = true;
           w.timer -= dtc;
+          if (w.hero && player) {
+            w.ex = px;
+            w.ez = pz;
+          }
           turnTo(w, Math.atan2(-(w.ex - w.x), -(w.ez - w.z)), dtc, 5);
-          if (w.timer <= 0) set(w, 'return');
+          if (w.timer <= 0) {
+            w.hero = false;
+            set(w, 'return');
+          }
+        } else if (w.st === 'chat') {
+          standing = true;
+          w.timer -= dtc;
+          const m = w.mate;
+          if (m && m.st === 'chat') {
+            w.ex = m.x;
+            w.ez = m.z;
+          }
+          turnTo(w, Math.atan2(-(w.ex - w.x), -(w.ez - w.z)), dtc, 4);
+          // (done talking - or the other called away by something: then this one too)
+          if (w.timer <= 0 || !m || m.st !== 'chat') {
+            w.chatT = clock + 40 + r2() * 50;
+            w.mate = null;
+            set(w, 'return');
+          }
+        } else if (w.st === 'gaze') {
+          if (!w.there) {
+            if (toward(w, w.tx, w.tz, 1.1, dtc)) w.there = true;
+            else if ((w.stuck || 0) > 2.5 || (w.timer -= dtc * 0.25) < 0) {
+              w.stuck = 0;
+              w.gazeT = clock + 30;
+              set(w, 'return');
+            }
+          } else {
+            standing = true;
+            w.timer -= dtc;
+            // (to the sea, and the sun going down over it)
+            turnTo(w, -Math.PI / 2, dtc, 3);
+            if (w.timer <= 0) {
+              w.gazeT = clock + 60 + r2() * 60;
+              set(w, 'return');
+            }
+          }
+        } else if (w.st === 'cross') {
+          const C = w.cross;
+          C.t += dtc;
+          if (C.ph === 0) {
+            // to the curb at the crossing
+            if (toward(w, C.x0, C.z, 1.3, dtc)) C.ph = 1;
+            else if ((w.stuck || 0) > 3 || C.t > 12) {
+              w.stuck = 0;
+              w.cross = null;
+              w.crossT = clock + 60;
+              set(w, 'return');
+            }
+          } else if (C.ph === 1) {
+            // at the curb: a look the way the cars come, and over when it is clear a moment (or the cars have all stopped)
+            standing = true;
+            C.wait += dtc;
+            C.clear = roadClear(C.z) ? C.clear + dtc : 0;
+            turnTo(w, C.look, dtc, 4);
+            if (C.clear > 0.7 || C.wait > 15) {
+              C.ph = 2;
+              C.t = 0;
+            }
+          } else {
+            const there = toward(w, C.x1, C.z, 1.45, dtc);
+            if (there || (w.stuck || 0) > 4 || C.t > 14) {
+              // (over: its way now along the other side, either way)
+              w.stuck = 0;
+              w.lane = C.lane;
+              w.dir = r2() < 0.5 ? -1 : 1;
+              w.crossT = clock + 90 + r2() * 60;
+              w.cross = null;
+              set(w, 'return');
+            }
+          }
         } else if (w.st === 'return') {
           if (w.home) {
-            // (back to the chair, or the place it stood)
+            // (back to the chair, or the place it stood - and turned again the way it was)
             const there = toward(w, w.home.x, w.home.z, 1.3, dtc);
-            if (there || (w.stuck || 0) > 6) {
+            if (there) {
+              standing = true;
+              turnTo(w, w.home.rot, dtc, 6);
+            }
+            const dr = Math.abs(Math.atan2(Math.sin(w.home.rot - w.rot), Math.cos(w.home.rot - w.rot)));
+            if ((there && (dr < 0.08 || w.home.pose !== 'stand')) || (w.stuck || 0) > 6) {
               w.stuck = 0;
               sleep(w);
               continue;

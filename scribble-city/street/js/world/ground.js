@@ -109,6 +109,60 @@ const ROAD_DETAIL = /* glsl */ `
 }
 #endif
 `;
+// the cracks in the asphalt, as the reference's street has them drawn: long wandering grooves, branching, in patches where the
+// road is older; through the paint of the lines too, and dark in what the wet road reflects (FRAG_FINAL reads the diffuse)
+const ROAD_CRACK_HEAD = /* glsl */ `
+vec2 crackH2(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
+// (the distance to the nearest edge of a cell pattern: its edges are the cracks)
+float crackEdge(vec2 x) {
+  vec2 n = floor(x), f = fract(x);
+  vec2 mg = vec2(0.0), mr = vec2(0.0);
+  float md = 8.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j));
+    vec2 r = g + crackH2(n + g) * 0.85 - f;
+    float d = dot(r, r);
+    if (d < md) { md = d; mr = r; mg = g; }
+  }
+  md = 8.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = mg + vec2(float(i), float(j));
+    vec2 r = g + crackH2(n + g) * 0.85 - f;
+    vec2 dr = r - mr;
+    if (dot(dr, dr) > 1e-5) md = min(md, dot(0.5 * (mr + r), normalize(dr)));
+  }
+  return md;
+}
+`;
+const ROAD_CRACKS = /* glsl */ `
+#ifdef ROAD_DETAIL
+{
+  vec2 cq = vWPos.xz;
+  // (what the branch needs, read before it: the footprint of a pixel, and the brush picture that wanders the cracks and lays
+  // them in patches)
+  vec2 cfq = fwidth(cq);
+  vec2 cw = vec2(texture2D(uBrush, cq * 0.07).r, texture2D(uBrush, cq * 0.07 + 0.5).r) - 0.5;
+  float cpa = texture2D(uBrush, cq * 0.021 + 0.13).r;
+  float cpb = texture2D(uBrush, cq * 0.05 + 0.71).r;
+  float cwv = texture2D(uBrush, cq * 0.3).r;
+  float ckD = length(vWPos - cameraPosition);
+  if (ckD < 60.0) {
+    vec2 wq = cq + cw * 1.7;
+    float e1 = crackEdge(wq / 2.3) * 2.3;
+    float e2 = crackEdge(wq / 0.75 + 7.3) * 0.75;
+    float patchA = smoothstep(0.4, 0.6, cpa);
+    float patchB = smoothstep(0.48, 0.66, cpb) * patchA;
+    float fw = max(length(cfq) * 0.6, 1e-4);
+    float w1 = 0.03 * (0.5 + 1.0 * cwv);
+    float w2 = 0.011;
+    float c1 = (1.0 - smoothstep(w1 - fw, w1 + fw, e1)) * min(1.0, w1 * 2.5 / fw) * patchA;
+    float c2 = (1.0 - smoothstep(w2 - fw, w2 + fw, e2)) * min(1.0, w2 * 2.5 / fw) * patchB;
+    float ck = max(c1, c2 * 0.75) * (1.0 - smoothstep(28.0, 60.0, ckD));
+    diffuseColor.rgb *= 1.0 - ck * 0.88;
+  }
+}
+#endif
+`;
 // and their relief: the fine picture's height (its alpha) turned into a tilt of the normal, near only; drowned where water lies
 const ROAD_BUMP = /* glsl */ `
 #ifdef ROAD_DETAIL
@@ -121,7 +175,7 @@ const ROAD_BUMP = /* glsl */ `
     float h0 = texture2D(uAsphD, rq).a;
     float hx = texture2D(uAsphD, rq + vec2(e, 0.0)).a;
     float hz = texture2D(uAsphD, rq + vec2(0.0, e)).a;
-    vec3 tilt = vec3(-(hx - h0), 0.0, -(hz - h0)) * 2.2 * rbK;
+    vec3 tilt = vec3(-(hx - h0), 0.0, -(hz - h0)) * 1.4 * rbK;
     normal = normalize(normal + (viewMatrix * vec4(tilt, 0.0)).xyz);
   }
 }
@@ -145,11 +199,11 @@ export function buildGround(tex) {
   U.uPuddles.value = tex.puddles;
 
   const road = paint({
-    map: asph, normalMap: asphN, normalScale: 0.9, rough: 0.82, wet: 1.0, defines: asphD ? ['ROAD_LINES', 'ROAD_DETAIL'] : ['ROAD_LINES'],
+    map: asph, normalMap: asphN, normalScale: 0.7, rough: 0.82, wet: 1.0, defines: asphD ? ['ROAD_LINES', 'ROAD_DETAIL'] : ['ROAD_LINES'],
     // (the stones and cracks of tools/street/paint_asphalt.py, and the stones again ten times finer near the eye; a violet grey
     // as the reference's street is, its grain and cracks seen even in the wet)
-    fragHead: '#define STREAK_N 5\nfloat lineK = 0.0;\nuniform sampler2D uAsphD;\n', colorCode: ROAD_DETAIL + ROAD_LINES, normalCode: ROAD_BUMP,
-    uniforms: { uAsphD: { value: asphD } }, key: 'road', color: new THREE.Color(1.5, 1.38, 1.72),
+    fragHead: '#define STREAK_N 5\nfloat lineK = 0.0;\nuniform sampler2D uAsphD;\n' + ROAD_CRACK_HEAD, colorCode: ROAD_DETAIL + ROAD_LINES + ROAD_CRACKS, normalCode: ROAD_BUMP,
+    uniforms: { uAsphD: { value: asphD } }, key: 'road', color: new THREE.Color(1.3, 1.2, 1.52),
   });
   const walkM = paint({ map: walk, normalMap: walkN, normalScale: 0.7, rough: 0.7, wet: 0.55, key: 'walk', color: new THREE.Color().setRGB(0.84, 0.82, 0.86, THREE.SRGBColorSpace) });
   const promM = paint({ map: prom, normalMap: promN, normalScale: 0.6, rough: 0.66, wet: 0.45, key: 'prom' });

@@ -344,6 +344,8 @@ export function buildCars(scene, gltf, meta, colliders, Q, tex = {}) {
   }
   const api = {
     fx: null,
+    // (the moving ones, for the people waiting at a crossing: world/crowd.js)
+    movers,
     pick(ray) {
       let best = null;
       const test = (x, z, rot, len, ref) => {
