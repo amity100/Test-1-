@@ -52,12 +52,12 @@ const LEAF_GLOW = /* glsl */ `
   float vl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
   float lift = smoothstep(0.03, 0.2, vl);
 #ifdef USE_AO_ATTR
-  float occ = mix(0.35, 1.0, clamp(vAO, 0.0, 1.0));
+  float occ = mix(0.12, 1.0, pow(clamp(vAO, 0.0, 1.0), 1.6));
 #else
   float occ = 1.0;
 #endif
-  outgoingLight += diffuseColor.rgb * mix(vec3(0.1, 0.035, 0.09), vec3(1.15, 0.3, 0.9), pink) * (0.2 + 1.3 * lift * lift) * occ;
-  outgoingLight *= mix(1.0, 0.75 + 0.45 * lift, pink);
+  outgoingLight += diffuseColor.rgb * mix(vec3(0.1, 0.035, 0.09), vec3(1.1, 0.26, 1.3), pink) * (0.1 + 2.0 * lift * lift) * occ;
+  outgoingLight *= mix(1.0, 0.55 + 0.7 * lift, pink);
   // (and as saturated as the reference's: the lamps' orange does not wash them out)
   float L = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
   outgoingLight = mix(outgoingLight, max(mix(vec3(L), outgoingLight, 1.3), vec3(0.0)), pink);
@@ -90,7 +90,7 @@ function mats(tex) {
     bou.flipY = false;
     bou.anisotropy = 4;
     bou.needsUpdate = true;
-    MATS.petal = paint({ vcol: true, ao: true, map: bou, color: new THREE.Color(1.0, 0.8, 1.15), alphaTest: 0.42, side: THREE.DoubleSide, rough: 0.72, finalCode: LEAF_GLOW, key: 'kit-petal' });
+    MATS.petal = paint({ vcol: true, ao: true, map: bou, color: new THREE.Color(1.0, 0.78, 1.55), alphaTest: 0.48, side: THREE.DoubleSide, rough: 0.72, finalCode: LEAF_GLOW, key: 'kit-petal' });
   }
   return MATS;
 }

@@ -32,7 +32,7 @@ LOTS = [
     # the game's first street (v5/js/world/first.js: FIRST_SHOPS)
     dict(z0=-2, z1=18, floors=4, style='stucco', corner='z1', shops=[('Sunset Market', 'Caveat.ttf')], pal='terra', game='grocery', cafe=True, bou=3),
     dict(z0=-26, z1=-2, floors=4, style='stone', shops=[('Bay Cafe', 'Caveat.ttf')], pal='stone', cafe=True, game='cafe', bou=3,
-         mural=(2, 4)),
+         mural=(2, 4), hero_bou=[(4.6, 3.6), (1.6, 2.2)]),
     dict(z0=-46, z1=-26, floors=3, style='stucco', shops=[('TACOS 24/7', 'PermanentMarker.ttf')], pal='ochre', cafe=True, game='tacos', bou=2),
     dict(z0=-74, z1=-46, floors=7, style='stone', shops=[('Hotel Palms', 'Caveat.ttf')], pal='grey', game='lobby', bou=1, blade='HOTEL'),
     dict(z0=-96, z1=-74, floors=4, style='brick', corner='z0', shops=[('Neon Bar', 'PermanentMarker.ttf')], pal='brick', cafe=True, game='bar', bou=2, blade='BAR'),
@@ -317,8 +317,15 @@ def bush(gp, c, s, rng, cell=0, n=7):
 
 
 def cascade(W, gp, uc, v_top, v_bot, width, rng, depth=0.55, top_mass=1.0):
-    """Bougainvillea falling down a front: a mass at its top, narrowing as it falls, its sprays hanging free at the foot."""
+    """Bougainvillea falling down a front: a mass at its top, narrowing as it falls, its sprays hanging free at the foot -
+    in clusters, as the reference's: sprays with the wall and its windows dark between them, not one felt of flowers."""
     U, V, N = W.U, W.V, W.N
+    ph = [rng.random() * 6.283 for _ in range(4)]
+
+    def gap(u, v):
+        f = (math.sin(u * 2.3 + ph[0]) * math.sin(v * 1.9 + ph[1]) + 0.6 * math.sin(u * 4.1 - v * 3.3 + ph[2])
+             + 0.4 * math.sin(v * 5.7 + u * 1.3 + ph[3]))
+        return f < -0.5
     v = v_top + 0.3
     span = max(0.5, v_top - v_bot)
     while v > v_bot:
@@ -327,6 +334,8 @@ def cascade(W, gp, uc, v_top, v_bot, width, rng, depth=0.55, top_mass=1.0):
         n = max(1, int(w / 0.27))
         for k in range(n):
             u = uc + (rng.random() - 0.5) * w
+            if gap(u, v):
+                continue
             nn = 0.08 + rng.random() * depth * (1.0 - 0.45 * t)
             s = (0.5 + rng.random() * 0.42) * (1.0 - 0.3 * t)
             yaw = (rng.random() - 0.5) * 1.5
@@ -730,6 +739,9 @@ def build_lot(lot, idx):
     if ncas:
         # (one near an end, the others between the bays)
         cands = [margin * 0.6, Wf - margin * 0.6] + [ucs[k] + bayw / 2 for k in range(len(ucs) - 1)]
+        # (none over the picture painted on the front: the reference's eye stands clear beside its flowers)
+        if m_u0 is not None:
+            cands = [c for c in cands if not (m_u0 - 1.9 < c < m_u1 + 1.9)]
         rng.shuffle(cands)
         spots = sorted(cands[:ncas])
     for k, uc in enumerate(spots):
@@ -745,7 +757,13 @@ def build_lot(lot, idx):
     if bou >= 3:
         # the near house of the picture: a great mass over the first floor's balcony too
         for uc in ucs[: max(1, len(ucs) // 2)]:
+            if m_u0 is not None and m_u0 - 1.2 < uc + 0.9 < m_u1 + 1.2:
+                continue
             cascade(front, gp, uc + 0.9, GH + 1.6, GH - 0.3, 1.6, rng, depth=0.7, top_mass=0.5)
+    if lot.get('hero_bou'):
+        # the reference's own: one great cascade from under the roof to the sidewalk, framing the start's view on its left
+        for (uc, wd) in lot['hero_bou']:
+            cascade(front, gp, uc, roofY - 0.6, 0.5, wd, rng, depth=1.0, top_mass=1.3)
 
     # ---- the sides: blank party walls over the neighbours, a cross street's corner dressed like the front
     for side in ('z1', 'z0'):
