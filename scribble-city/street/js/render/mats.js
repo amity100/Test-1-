@@ -372,7 +372,10 @@ function patch(m, opts) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_WET_NORMAL + (opts.normalCode || ''))
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + FRAG_WET_ROUGH)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + FRAG_AO)
-      .replace('#include <opaque_fragment>', FRAG_FINAL + (opts.finalCode || '') + '\n#include <opaque_fragment>')
+      .replace('#include <opaque_fragment>', FRAG_FINAL + (opts.finalCode || '') + '\n#include <opaque_fragment>'
+        // (how hard the pencil goes over this surface, told to the last pass in the picture's alpha: a car's lacquer and glass
+        // keep their gloss - the reference draws them with a light hand)
+        + (opts.pencil !== undefined ? '\ngl_FragColor.a = ' + Number(opts.pencil).toFixed(3) + ';' : ''))
       .replace('#include <fog_fragment>', FRAG_FOG)
       .replace('#include <emissivemap_fragment>', opts.room ? FRAG_ROOM : '#include <emissivemap_fragment>');
   };
