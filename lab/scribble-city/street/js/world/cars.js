@@ -66,9 +66,9 @@ function rng(seed) {
 export function buildCars(scene, gltf, meta, colliders, Q, tex = {}) {
   if (!gltf || !meta) return { update() {} };
   const M = {
-    carpaint: physical({ vcol: true, ao: true, rough: 0.3, coat: 1.0, coatRough: 0.035, env: 1.15, key: 'car-paint' }),
-    glass: physical({ vcol: true, ao: true, rough: 0.03, coat: 1.0, env: 1.4, key: 'car-glass' }),
-    chrome: physical({ vcol: true, ao: true, rough: 0.1, metal: 1.0, env: 1.5, key: 'car-chrome' }),
+    carpaint: physical({ vcol: true, ao: true, rough: 0.3, coat: 1.0, coatRough: 0.035, env: 1.15, pencil: 0.3, key: 'car-paint' }),
+    glass: physical({ vcol: true, ao: true, rough: 0.03, coat: 1.0, env: 1.4, pencil: 0.2, key: 'car-glass' }),
+    chrome: physical({ vcol: true, ao: true, rough: 0.1, metal: 1.0, env: 1.5, pencil: 0.2, key: 'car-chrome' }),
     rubber: paint({ vcol: true, ao: true, rough: 0.72, brush: false, key: 'car-rubber' }),
     leather: paint({ vcol: true, ao: true, rough: 0.5, brush: false, key: 'car-leather' }),
     metal: paint({ vcol: true, ao: true, rough: 0.35, metal: 0.8, brush: false, key: 'car-metal' }),
@@ -79,7 +79,7 @@ export function buildCars(scene, gltf, meta, colliders, Q, tex = {}) {
     tex.livery.colorSpace = THREE.NoColorSpace;
     tex.livery.anisotropy = 8;
     M.gfx = physical({
-      vcol: true, ao: true, rough: 0.28, coat: 1.0, coatRough: 0.03, env: 1.15, key: 'car-gfx',
+      vcol: true, ao: true, rough: 0.28, coat: 1.0, coatRough: 0.03, env: 1.15, pencil: 0.3, key: 'car-gfx',
       uniforms: { uLivery: { value: tex.livery } }, vertHead: GFX_VERT_HEAD, vertCode: GFX_VERT, fragHead: GFX_FRAG_HEAD, colorCode: GFX_COLOR,
       finalCode: GFX_FINAL,
     });

@@ -215,7 +215,7 @@ void main() {
     else { pp = P.xy; axp = ax.xy; ayp = ay.xy; }
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722)) * uExposure;
     float tone = 1.0 - exp(-lum * 2.0);
-    float fade = (1.0 - smoothstep(260.0, 900.0, z0)) * uPencilK;
+    float fade = (1.0 - smoothstep(260.0, 900.0, z0)) * uPencilK * clamp(texture2D(tColor, uv).a, 0.0, 1.0);
     // (the first set over everything but the brightest light - the pencil's grain in the colour, as in the owner's picture -
     // pressed harder as it darkens; crossed in the shade, crossed again in the deepest)
     float c1 = strokes(pp, axp, ayp, 0.95, 1.0, 0.0, lenK) * mix(0.3, 1.0, smoothstep(0.7, 0.28, tone));
