@@ -1,0 +1,506 @@
+[
+ {
+  "name": null,
+  "z0": 114,
+  "z1": 150,
+  "floors": 5,
+  "H": 20.030000000000005,
+  "Hwall": 19.4,
+  "pal": "cream",
+  "cafe": true,
+  "game": null,
+  "shops": [
+   {
+    "name": "Gelato",
+    "za": 134.22555555555556,
+    "zb": 148.83,
+    "lobby": false
+   },
+   {
+    "name": "SURF & SUN",
+    "za": 115.17,
+    "zb": 133.58555555555554,
+    "lobby": false
+   }
+  ],
+  "style": "stone",
+  "D": 14.0,
+  "chunk": 0
+ },
+ {
+  "name": null,
+  "z0": 92,
+  "z1": 114,
+  "floors": 4,
+  "H": 18.26,
+  "Hwall": 15.55,
+  "pal": "ochre",
+  "cafe": true,
+  "game": null,
+  "shops": [
+   {
+    "name": "Cafe Luna",
+    "za": 93.16999999999999,
+    "zb": 112.83,
+    "lobby": false
+   }
+  ],
+  "style": "stucco",
+  "D": 14.0,
+  "chunk": 0
+ },
+ {
+  "name": null,
+  "z0": 64,
+  "z1": 92,
+  "floors": 6,
+  "H": 23.380000000000003,
+  "Hwall": 22.849999999999998,
+  "pal": "brick",
+  "cafe": true,
+  "game": null,
+  "shops": [
+   {
+    "name": "MOJITO BAR",
+    "za": 80.19857142857143,
+    "zb": 90.83,
+    "lobby": false
+   },
+   {
+    "name": "Books",
+    "za": 65.17,
+    "zb": 79.55857142857143,
+    "lobby": false
+   }
+  ],
+  "style": "brick",
+  "D": 14.0,
+  "chunk": 0
+ },
+ {
+  "name": null,
+  "z0": 40,
+  "z1": 64,
+  "floors": 4,
+  "H": 18.26,
+  "Hwall": 15.55,
+  "pal": "rose",
+  "cafe": true,
+  "game": null,
+  "shops": [
+   {
+    "name": "Pizza Mia",
+    "za": 41.17,
+    "zb": 62.83,
+    "lobby": false
+   }
+  ],
+  "style": "stucco",
+  "D": 14.0,
+  "chunk": 1
+ },
+ {
+  "name": null,
+  "z0": -2,
+  "z1": 18,
+  "floors": 4,
+  "H": 18.26,
+  "Hwall": 15.55,
+  "pal": "terra",
+  "cafe": true,
+  "game": "grocery",
+  "shops": [
+   {
+    "name": "Sunset Market",
+    "za": -0.8300000000000018,
+    "zb": 16.83,
+    "lobby": false
+   }
+  ],
+  "style": "stucco",
+  "D": 14.0,
+  "chunk": 2
+ },
+ {
+  "name": null,
+  "z0": -26,
+  "z1": -2,
+  "floors": 4,
+  "H": 16.580000000000002,
+  "Hwall": 15.950000000000001,
+  "pal": "stone",
+  "cafe": true,
+  "game": "cafe",
+  "shops": [
+   {
+    "name": "Bay Cafe",
+    "za": -24.830000000000002,
+    "zb": -3.17,
+    "lobby": false
+   }
+  ],
+  "style": "stone",
+  "D": 14.0,
+  "mural": {
+   "za": -17.517,
+   "zb": -10.483,
+   "y0": 8.45,
+   "y1": 14.75
+  },
+  "chunk": 2
+ },
+ {
+  "name": null,
+  "z0": -46,
+  "z1": -26,
+  "floors": 3,
+  "H": 13.030000000000001,
+  "Hwall": 12.500000000000002,
+  "pal": "ochre",
+  "cafe": true,
+  "game": "tacos",
+  "shops": [
+   {
+    "name": "TACOS 24/7",
+    "za": -44.83,
+    "zb": -27.17,
+    "lobby": false
+   }
+  ],
+  "style": "stucco",
+  "D": 14.0,
+  "chunk": 2
+ },
+ {
+  "name": null,
+  "z0": -74,
+  "z1": -46,
+  "floors": 7,
+  "H": 26.930000000000007,
+  "Hwall": 26.3,
+  "pal": "grey",
+  "cafe": false,
+  "game": "lobby",
+  "shops": [
+   {
+    "name": "Hotel Palms",
+    "za": -72.83,
+    "zb": -47.17,
+    "lobby": true
+   }
+  ],
+  "style": "stone",
+  "D": 14.0,
+  "chunk": 3
+ },
+ {
+  "name": null,
+  "z0": -96,
+  "z1": -74,
+  "floors": 4,
+  "H": 16.48,
+  "Hwall": 15.950000000000001,
+  "pal": "brick",
+  "cafe": true,
+  "game": "bar",
+  "shops": [
+   {
+    "name": "Neon Bar",
+    "za": -94.83000000000001,
+    "zb": -75.17,
+    "lobby": false
+   }
+  ],
+  "style": "brick",
+  "D": 14.0,
+  "chunk": 3
+ },
+ {
+  "name": null,
+  "z0": -142,
+  "z1": -118,
+  "floors": 5,
+  "H": 20.030000000000005,
+  "Hwall": 19.4,
+  "pal": "cream",
+  "cafe": true,
+  "game": null,
+  "shops": [
+   {
+    "name": "Cafe Coral",
+    "za": -129.68,
+    "zb": -119.17,
+    "lobby": false
+   },
+   {
+    "name": "FLOWERS",
+    "za": -140.83,
+    "zb": -130.32,
+    "lobby": false
+   }
+  ],
+  "style": "stone",
+  "D": 14.0,
+  "chunk": 4
+ },
+ {
+  "name": null,
+  "z0": -170,
+  "z1": -142,
+  "floors": 6,
+  "H": 25.160000000000004,
+  "Hwall": 22.45,
+  "pal": "rose",
+  "cafe": false,
+  "game": null,
+  "shops": [
+   {
+    "name": "SUSHI",
+    "za": -153.80142857142857,
+    "zb": -143.17,
+    "lobby": false
+   },
+   {
+    "name": "Juice",
+    "za": -168.83,
+    "zb": -154.44142857142856,
+    "lobby": false
+   }
+  ],
+  "style": "stucco",
+  "D": 14.0,
+  "chunk": 4
+ },
+ {
+  "name": null,
+  "z0": -190,
+  "z1": -170,
+  "floors": 4,
+  "H": 16.48,
+  "Hwall": 15.950000000000001,
+  "pal": "brick",
+  "cafe": true,
+  "game": null,
+  "shops": [
+   {
+    "name": "Espresso",
+    "za": -188.83,
+    "zb": -171.17,
+    "lobby": false
+   }
+  ],
+  "style": "brick",
+  "D": 14.0,
+  "chunk": 4
+ },
+ {
+  "name": null,
+  "z0": -232,
+  "z1": -190,
+  "floors": 7,
+  "H": 26.930000000000007,
+  "Hwall": 26.3,
+  "pal": "stone",
+  "cafe": true,
+  "game": null,
+  "shops": [
+   {
+    "name": "LOUNGE",
+    "za": -208.8481818181818,
+    "zb": -191.17,
+    "lobby": false
+   },
+   {
+    "name": "Gelato",
+    "za": -230.82999999999998,
+    "zb": -209.48818181818183,
+    "lobby": false
+   }
+  ],
+  "style": "stone",
+  "D": 14.0,
+  "chunk": 5
+ },
+ {
+  "name": null,
+  "z0": -280,
+  "z1": -254,
+  "floors": 5,
+  "H": 21.710000000000004,
+  "Hwall": 19.0,
+  "pal": "terra",
+  "cafe": true,
+  "game": null,
+  "shops": [
+   {
+    "name": "Bistro",
+    "za": -278.83,
+    "zb": -255.17,
+    "lobby": false
+   }
+  ],
+  "style": "stucco",
+  "D": 14.0,
+  "chunk": 5
+ },
+ {
+  "name": null,
+  "z0": -300,
+  "z1": -280,
+  "floors": 4,
+  "H": 16.48,
+  "Hwall": 15.950000000000001,
+  "pal": "brick",
+  "cafe": false,
+  "game": null,
+  "shops": [
+   {
+    "name": "SWIM",
+    "za": -298.83,
+    "zb": -281.17,
+    "lobby": false
+   }
+  ],
+  "style": "brick",
+  "D": 14.0,
+  "chunk": 5
+ },
+ {
+  "name": null,
+  "z0": -330,
+  "z1": -300,
+  "floors": 6,
+  "H": 23.480000000000004,
+  "Hwall": 22.849999999999998,
+  "pal": "grey",
+  "cafe": true,
+  "game": null,
+  "shops": [
+   {
+    "name": "Cafe Orchid",
+    "za": -328.83,
+    "zb": -301.17,
+    "lobby": false
+   }
+  ],
+  "style": "stone",
+  "D": 14.0,
+  "chunk": 6
+ },
+ {
+  "name": null,
+  "z0": -352,
+  "z1": -330,
+  "floors": 4,
+  "H": 18.26,
+  "Hwall": 15.55,
+  "pal": "ochre",
+  "cafe": false,
+  "game": null,
+  "shops": [
+   {
+    "name": "ICE CREAM",
+    "za": -350.83,
+    "zb": -331.17,
+    "lobby": false
+   }
+  ],
+  "style": "stucco",
+  "D": 14.0,
+  "chunk": 6
+ },
+ {
+  "name": null,
+  "z0": -384,
+  "z1": -352,
+  "floors": 7,
+  "H": 26.930000000000007,
+  "Hwall": 26.3,
+  "pal": "cream",
+  "cafe": true,
+  "game": null,
+  "shops": [
+   {
+    "name": "Oyster Bar",
+    "za": -382.83,
+    "zb": -353.17,
+    "lobby": false
+   }
+  ],
+  "style": "stone",
+  "D": 14.0,
+  "chunk": 6
+ },
+ {
+  "name": null,
+  "z0": -404,
+  "z1": -384,
+  "floors": 4,
+  "H": 18.26,
+  "Hwall": 15.55,
+  "pal": "rose",
+  "cafe": true,
+  "game": null,
+  "shops": [
+   {
+    "name": "Tapas",
+    "za": -402.83,
+    "zb": -385.17,
+    "lobby": false
+   }
+  ],
+  "style": "stucco",
+  "D": 14.0,
+  "chunk": 6
+ },
+ {
+  "name": null,
+  "z0": -436,
+  "z1": -404,
+  "floors": 5,
+  "H": 19.930000000000003,
+  "Hwall": 19.4,
+  "pal": "brick",
+  "cafe": false,
+  "game": null,
+  "shops": [
+   {
+    "name": "Pizza",
+    "za": -419.68,
+    "zb": -405.17,
+    "lobby": false
+   },
+   {
+    "name": "GIFTS",
+    "za": -434.83,
+    "zb": -420.32,
+    "lobby": false
+   }
+  ],
+  "style": "brick",
+  "D": 14.0,
+  "chunk": 6
+ },
+ {
+  "name": null,
+  "z0": -470,
+  "z1": -436,
+  "floors": 6,
+  "H": 23.480000000000004,
+  "Hwall": 22.849999999999998,
+  "pal": "stone",
+  "cafe": true,
+  "game": null,
+  "shops": [
+   {
+    "name": "Cafe",
+    "za": -468.83,
+    "zb": -437.17,
+    "lobby": false
+   }
+  ],
+  "style": "stone",
+  "D": 14.0,
+  "chunk": 6
+ }
+]
