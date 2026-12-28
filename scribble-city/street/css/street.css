@@ -14,6 +14,8 @@ body { font-family: "Segoe UI", "Rubik", Arial, sans-serif; color: #fff4ec; }
 #load button { margin-top: 18px; font: inherit; font-size: 20px; font-weight: 700; color: #2a0f3a; background: #ffd36b; border: 0; border-radius: 14px; padding: 12px 34px; cursor: pointer; box-shadow: 0 5px 0 #c86a2a; }
 #hint { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); font-size: 13px; padding: 7px 14px; border-radius: 10px; background: rgba(30, 12, 45, 0.55); white-space: nowrap; z-index: 3; }
 #hint .touch { display: none; }
+/* (on a phone: above the pen's button, in two lines if it has to) */
+body.touch #hint { white-space: normal; text-align: center; width: max-content; max-width: calc(100vw - 32px); bottom: 74px; font-size: 12px; line-height: 1.4; }
 body.touch #hint .desk { display: none; }
 body.touch #hint .touch { display: inline; }
 #fps { position: fixed; top: 10px; left: 10px; font: 12px/1.35 monospace; background: rgba(20, 8, 30, 0.7); padding: 6px 9px; border-radius: 8px; z-index: 4; direction: ltr; text-align: left; white-space: pre; }

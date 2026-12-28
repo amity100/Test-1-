@@ -541,7 +541,7 @@ export function buildEditor(scene, ctx) {
       g.setIndex(new THREE.BufferAttribute(idx.slice(s, s + c), 1));
       // (the merged mesh keeps the run, all its corners the first vertex: nothing drawn; only that run sent to the card again)
       idx.fill(0, s, s + c);
-      geo.index.clearUpdateRanges();
+      // (added to the runs to send, not in their place: two houses taken in one frame are both sent)
       geo.index.addUpdateRange(s, c);
       geo.index.needsUpdate = true;
       (geo.userData.gone = geo.userData.gone || {})[i] = true;
