@@ -184,6 +184,9 @@ const FRAG_ROOM = /* glsl */ `
     shade = tx < ty ? 0.55 + 0.45 * depth : (dir.y > 0.0 ? 0.3 + 0.3 * depth : 0.45 + 0.3 * depth);
   } else {
     room = textureGrad(emissiveMap, c0 + hit / vec2(lu, lv), s0, s1).rgb;
+    // (a cafe's back wall in the warm of its lamps, as the reference paints it: the bottles' colours gone gold, not a shelf of
+    // coloured squares)
+    if (row >= 4.0) room = mix(room, vec3(dot(room, vec3(0.3, 0.59, 0.11))) * vec3(1.3, 0.86, 0.5), 0.85);
   }
   totalEmissiveRadiance *= room * shade;
   // (dusk: about half the rooms lit, warm, the rest dim with the evening; the shops below - the atlas's big cells - always lit.

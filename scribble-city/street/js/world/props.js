@@ -30,7 +30,11 @@ const LEAF_GLOW = /* glsl */ `
   outgoingLight += diffuseColor.rgb * uSunCol * bk * 0.5;
   // (their own colour, a little: the bracts glow magenta in the dusk)
   float pink = smoothstep(0.05, 0.35, diffuseColor.r - diffuseColor.g);
-  outgoingLight += diffuseColor.rgb * mix(vec3(0.12, 0.05, 0.11), vec3(0.44, 0.13, 0.32), pink);
+  // (the light bracts lighter, the dark between them darker: flowers, not felt)
+  float vl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+  float lift = smoothstep(0.06, 0.42, vl);
+  outgoingLight += diffuseColor.rgb * mix(vec3(0.12, 0.05, 0.11), vec3(0.48, 0.12, 0.42), pink) * (0.6 + 0.9 * lift);
+  outgoingLight *= mix(1.0, 0.8 + 0.4 * lift, pink);
 }
 `;
 

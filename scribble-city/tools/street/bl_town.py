@@ -725,7 +725,7 @@ def build_lot(lot, idx):
     front.build()
 
     # ---- bougainvillea down the front: from a balcony or the cornice, over the awnings, a pier all but covered
-    ncas = {0: 0, 1: 1, 2: 2, 3: 3}[bou]
+    ncas = {0: 0, 1: 1, 2: 2, 3: 4}[bou]
     spots = []
     if ncas:
         # (one near an end, the others between the bays)
@@ -734,9 +734,14 @@ def build_lot(lot, idx):
         spots = sorted(cands[:ncas])
     for k, uc in enumerate(spots):
         topf = rng.randint(2, max(2, min(floors - 1, 4)))
+        width = 1.9 + rng.random() * 1.2
+        # (the near houses of the picture: from the top floors, wider and deeper, two of them down to the sidewalk)
+        if bou >= 3:
+            topf = max(topf, floors - 1)
+            width *= 1.4
         v_top = GH + (topf - 1) * FH + 0.3
-        v_bot = 0.6 if (k == 0 and bou >= 3) else SHOP_TOP - 0.3
-        cascade(front, gp, uc, v_top, v_bot, 1.9 + rng.random() * 1.2, rng, depth=0.6)
+        v_bot = 0.6 if (k <= (1 if bou >= 3 else 0) and bou >= 3) else SHOP_TOP - 0.3
+        cascade(front, gp, uc, v_top, v_bot, width, rng, depth=0.85 if bou >= 3 else 0.6)
     if bou >= 3:
         # the near house of the picture: a great mass over the first floor's balcony too
         for uc in ucs[: max(1, len(ucs) // 2)]:

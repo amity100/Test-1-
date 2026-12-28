@@ -107,7 +107,12 @@ const FILL = /* glsl */ `
   vec3 fN = normalize(vWNrm);
   float sx = vWPos.x - ${WALK_X0.toFixed(1)};
   float near = exp(-max(sx, 0.0) / 6.0) * step(vWPos.x, 0.0);
-  outgoingLight += diffuseColor.rgb * vec3(1.0, 0.6, 0.34) * (0.25 + 0.55 * near) * max(dot(fN, normalize(vec3(-0.7, 0.4, 0.5))) * 0.7 + 0.3, 0.0);
+  // (as the reference paints them: drawn out of the dusk by the cafes' warm light on one side, not lit all round; their colours
+  // a little quieter than new paint)
+  float wl = max(dot(fN, normalize(vec3(-0.7, 0.4, 0.5))), 0.0);
+  outgoingLight += diffuseColor.rgb * vec3(1.0, 0.6, 0.34) * (0.1 + 0.75 * near) * (wl * 0.85 + 0.15);
+  float gl = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
+  outgoingLight = mix(vec3(gl), outgoingLight, 0.82);
 }
 `;
 
@@ -208,7 +213,8 @@ export function buildCrowd(scene, gltf, seats, colliders, Q, gltfLo = null) {
   // ---- walking: along the hotels' sidewalk, between the terraces and the curb's palms, and along the promenade between its
   // two rows of palms; each its own pace, either way
   const walkers = [];
-  const lanes = [[WALK_X0 + 3.5, WALK_X0 + 5.0, Q.phone ? 40 : 70], [STREET_X1 + 3.2, STREET_X1 + 5.6, Q.phone ? 36 : 64]];
+  // (a busy evening on the boulevard, as the reference's: more than one would pass every few seconds)
+  const lanes = [[WALK_X0 + 3.5, WALK_X0 + 5.0, Q.phone ? 52 : 95], [STREET_X1 + 3.2, STREET_X1 + 5.6, Q.phone ? 46 : 86]];
   for (const [xa, xb, n] of lanes) {
     for (let i = 0; i < n; i++) {
       const dir = r() < 0.5 ? -1 : 1;
