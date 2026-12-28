@@ -179,7 +179,7 @@ const FRAG_ROOM = /* glsl */ `
     // (a room's walls in its own colour - the back wall's, taken at its middle, soft; a cafe's dark wood, lit warm from the lamps
     // under its ceiling and dim toward the floor)
     float fy = clamp(hit.y / sz.y, 0.0, 1.0);
-    vec3 shopWall = mix(vec3(0.24, 0.13, 0.07), vec3(0.045, 0.028, 0.02), smoothstep(0.0, 0.85, fy));
+    vec3 shopWall = mix(vec3(0.42, 0.25, 0.12), vec3(0.09, 0.05, 0.03), smoothstep(0.0, 0.85, fy));
     room = row >= 4.0 ? shopWall : textureLod(emissiveMap, mix(c0, c1, vec2(0.5, 0.4)), 5.0).rgb * vec3(0.9, 0.72, 0.56);
     shade = tx < ty ? 0.55 + 0.45 * depth : (dir.y > 0.0 ? 0.3 + 0.3 * depth : 0.45 + 0.3 * depth);
   } else {
@@ -197,7 +197,7 @@ const FRAG_ROOM = /* glsl */ `
   float shop = row >= 4.0 ? 1.0 : 0.0;
   float litW = max(shop, step(0.3, wh));
   vec3 warmT = mix(vec3(1.0, 0.74, 0.46), vec3(1.0, 0.86, 0.62), fract(wh * 7.3));
-  totalEmissiveRadiance *= mix(vec3(0.16, 0.13, 0.24), warmT * mix(3.0, 3.4, shop), litW) * uWinK;
+  totalEmissiveRadiance *= mix(vec3(0.16, 0.13, 0.24), warmT * mix(3.0, 4.8, shop), litW) * uWinK;
 }
 #endif
 `;
