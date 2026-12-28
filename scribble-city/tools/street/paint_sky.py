@@ -98,7 +98,7 @@ T = np.clip(T, 0, 1).astype(np.float32)
 cl = pnoise(HC, W, 18, 10, 11, 4)
 cl2 = pnoise(HC, W, 40, 22, 12, 2)
 band_ = np.exp(-((e - 0.09) / 0.05) ** 2) * 0.8 + np.exp(-((e - 0.22) / 0.1) ** 2) * 0.9 + np.exp(-((e - 0.45) / 0.12) ** 2) * 0.5
-cloud = np.clip((cl * 0.8 + cl2 * 0.35 - 1.05 + band_ * 0.9) * 1.6, 0, 1) * (1 - np.exp(-(ang / 0.05) ** 2))
+cloud = np.clip((cl * 0.85 + cl2 * 0.35 - 0.95 + band_ * 0.95) * 1.9, 0, 1) * (1 - np.exp(-(ang / 0.05) ** 2))
 cloud = cv2.GaussianBlur(cloud.astype(np.float32), (0, 0), 3 * S)
 
 # ---- the way the strokes go
@@ -112,10 +112,11 @@ vy = np.zeros_like(PX)
 # its right, over the sun), steeper higher up; level right by the horizon
 sweep = np.clip(PY / 0.12, 0, 1)
 fan = np.tanh(PX * 1.4)
-vy += (0.42 + 0.2 * e) * sweep * (0.8 - 0.4 * fan)
-vy += 0.3 * pnoise(HC, W, 6, 4, 17) * sweep
+vy += (0.7 + 0.3 * e) * sweep * (0.85 - 0.45 * fan)
+vy += 0.42 * pnoise(HC, W, 6, 4, 17) * sweep
 # the whirls: a few where the eye looks, more round the rest of the sky
-VORT = [(-0.55, 0.42, 0.16, 1), (0.62, 0.58, 0.12, -1), (-1.15, 0.3, 0.14, 1)]
+VORT = [(-0.55, 0.42, 0.16, 1), (0.62, 0.58, 0.12, -1), (-1.15, 0.3, 0.14, 1), (0.42, 0.33, 0.13, -1), (0.05, 0.42, 0.1, 1),
+        (-0.3, 0.22, 0.09, -1)]
 for i in range(6):
     VORT.append((rng.uniform(-math.pi, math.pi), rng.uniform(0.3, 1.1), rng.uniform(0.1, 0.22), 1 if rng.random() < 0.5 else -1))
 for cx, cy, R, sense in VORT:
@@ -151,8 +152,8 @@ SIN = np.sin(FLOW)
 # ---- the ground the strokes are laid over: the colours, softened
 canvas = pal(T + 0.03 * pnoise(HC, W, 60, 30, 5, 2))
 canvas = cv2.GaussianBlur(canvas, (0, 0), 4 * S).astype(np.float32)
-cloud_col = pal(np.clip(T + 0.14, 0, 1)) * 0.72 + np.array([255, 230, 205], np.float32) * 0.28
-canvas = canvas * (1 - cloud[..., None] * 0.7) + cloud_col * cloud[..., None] * 0.7
+cloud_col = pal(np.clip(T + 0.2, 0, 1)) * 0.55 + np.array([255, 226, 168], np.float32) * 0.45
+canvas = canvas * (1 - cloud[..., None] * 0.8) + cloud_col * cloud[..., None] * 0.8
 del cloud_col
 
 
@@ -258,11 +259,11 @@ def dark_colour(px, py):
 
 # the under-painting: broad, soft; then the main strokes, fine and many; then darks between them, then the light ones on top
 # (a loaded brush, as the owner's picture is painted: each stroke a hand's width on the screen, its bristles showing in it)
-strokes(int(14000 * S), 140, 360, 10, 18, 0.35, main_colour(0.025, 0.08, 0.12), step=3.0, bristles=(4, 7))
-strokes(int(32000 * S), 110, 320, 8.0, 15.0, 0.6, main_colour(0.035, 0.14, 0.16), step=2.5, bristles=(3, 6))
-strokes(int(14000 * S), 60, 200, 2.5, 5.0, 0.75, dark_colour, bristles=(2, 3))
-strokes(int(20000 * S), 70, 220, 4.5, 10.0, 0.8, main_colour(0.04, 0.2, 0.2), bristles=(2, 5))
-strokes(int(6000 * S), 30, 110, 2.2, 5.0, 0.85, light_colour, bristles=(1, 3))
+strokes(int(16000 * S), 160, 420, 6, 10, 0.35, main_colour(0.025, 0.08, 0.12), step=3.0, bristles=(3, 5))
+strokes(int(60000 * S), 120, 380, 3.0, 6.0, 0.6, main_colour(0.035, 0.14, 0.16), step=2.5, bristles=(2, 4))
+strokes(int(26000 * S), 70, 240, 1.5, 3.0, 0.75, dark_colour, bristles=(1, 2))
+strokes(int(50000 * S), 80, 260, 2.0, 4.0, 0.8, main_colour(0.04, 0.2, 0.2), bristles=(1, 3))
+strokes(int(14000 * S), 40, 140, 1.2, 2.6, 0.85, light_colour, bristles=(1, 2))
 
 # the clouds: short light strokes inside them, and their edge drawn round in a darker line, broken here and there
 def in_cloud(n):
@@ -294,7 +295,7 @@ def cloud_strokes(n):
                       max(1, int(round(rng.uniform(1.2, 3.0) * S))), cv2.LINE_AA, shift=2)
 
 
-cloud_strokes(int(22000 * S))
+cloud_strokes(int(40000 * S))
 m = (cloud > 0.42).astype(np.uint8)
 cnts, _ = cv2.findContours(m, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
 # (the clouds' edges no longer drawn round in a line: the owner's picture paints them, it doesn't outline them)
