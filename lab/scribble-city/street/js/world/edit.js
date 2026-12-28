@@ -119,13 +119,20 @@ const DRAWN_COLOR = /* glsl */ `
     dLit = fl < 0.5 ? 1.0 : step(0.48, hh);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.25 + 0.08, frame);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04, 0.04, 0.06), inW);
+    // (a band at each floor, a cornice under the top, a darker base: drawn as a house is)
+    float fy = fract(vRest.y / 3.3);
+    float band = (1.0 - step(0.07, fy)) * step(3.0, vRest.y) * (1.0 - inW);
+    float top = smoothstep(uSize.y - 1.1, uSize.y - 0.7, vRest.y) * (1.0 - smoothstep(uSize.y - 0.35, uSize.y - 0.2, vRest.y));
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + 0.06, max(band * 0.8, top));
+    diffuseColor.rgb *= 1.0 - (1.0 - smoothstep(0.0, 0.6, vRest.y)) * 0.35;
   }
 }
 `;
 const DRAWN_FINAL = /* glsl */ `
 {
   vec3 warm = mix(vec3(1.0, 0.72, 0.42), vec3(1.0, 0.86, 0.6), fract(uSeed * 3.7));
-  outgoingLight = mix(outgoingLight, mix(outgoingLight * 0.5 + vec3(0.02, 0.025, 0.05), warm * 2.4, dLit), dWin * float(gl_FrontFacing));
+  // (lit windows warm, as the street's are - not white)
+  outgoingLight = mix(outgoingLight, mix(outgoingLight * 0.5 + vec3(0.02, 0.025, 0.05), warm * vec3(1.5, 1.2, 0.95), dLit), dWin * float(gl_FrontFacing));
   outgoingLight += uInk * dEdge * 4.0;
 }
 `;
@@ -945,7 +952,8 @@ export function buildEditor(scene, ctx) {
     const M = new THREE.Matrix4().copy(basis).setPosition(origin);
     const uni = openUniforms(new THREE.Matrix4());
     uni.uSpanY.value.set(0, h + 1);
-    const big = h > 9 && w > 5;
+    // (anything as tall as two floors and as wide as a window is a building: its floors and windows drawn, half of them lit)
+    const big = h > 6 && w > 2.2;
     const mat = drawnMaterial(opts.color, uni, new THREE.Vector3(w, h, T), big);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.matrixAutoUpdate = false;
