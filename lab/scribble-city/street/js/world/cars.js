@@ -29,6 +29,9 @@ const JOBS = {
     [C(1.0, 0.62, 0.72), WHITE, WHITE, C(0.97, 0.95, 0.9)], [C(0.98, 0.96, 0.9), WHITE, WHITE, C(0.8, 0.16, 0.2)]],
   // (the supercar of the owner's picture: deep magenta under its graffiti, the wing black, its end plates pink)
   hyper: [[C(0.5, 0.08, 0.46), C(0.1, 0.07, 0.12), C(1.0, 0.3, 0.66), C(0.15, 0.12, 0.14)]],
+  // (the motorbike and its rider: the bike's paint, the helmet, the jeans, the seat - his jacket brown leather in every one)
+  moto: [[C(0.08, 0.08, 0.1), C(0.95, 0.95, 0.97), C(0.16, 0.2, 0.34), C(0.06, 0.06, 0.07)],
+    [C(0.78, 0.06, 0.1), C(0.1, 0.1, 0.12), C(0.13, 0.13, 0.16), C(0.06, 0.06, 0.07)]],
 };
 
 // the graffiti sprayed over the supercar (tex/livery.webp, tools/street/paint_livery.py): the top half of the picture laid along
@@ -252,6 +255,8 @@ export function buildCars(scene, gltf, meta, colliders, Q, tex = {}) {
   // (a busier street, as the reference's: more of them between, both ways - fewer on a phone)
   const more = [['sedan', 2, 0, -205], ['conv', 2, 1, -60], ['gt', 1, 0, -290], ['sedan', 0, 1, -235], ['conv', 3, 0, 40], ['gt', 3, 1, -400]];
   plan.push(...(Q && Q.phone ? more.slice(0, 2) : more));
+  // (and a motorbike or two among them, as the reference has one, its rider leaning into the bars)
+  if (src.moto && meta.moto) plan.push(...(Q && Q.phone ? [['moto', 0, 0, -75]] : [['moto', 0, 0, -75], ['moto', 1, 1, -140]]));
   function carGroup(model, j, lit) {
     const P = parts(model, j, lit);
     const md = meta[model];
@@ -265,7 +270,8 @@ export function buildCars(scene, gltf, meta, colliders, Q, tex = {}) {
     }
     const wheels = [];
     for (const az of md.axles) {
-      for (const s of [1, -1]) {
+      // (a motorbike's one wheel to an axle, on its middle line)
+      for (const s of md.track > 0.01 ? [1, -1] : [1]) {
         const hub = new THREE.Group();
         hub.position.set((s * md.track) / 2, md.R, az);
         const spin = new THREE.Group();
@@ -466,7 +472,8 @@ export function buildCars(scene, gltf, meta, colliders, Q, tex = {}) {
         const d = (cx - x) ** 2 + (cz - z) ** 2;
         if (d < bd) { bd = d; best = ref; }
       };
-      for (const c of movers) if (!c.wreck) test(c.g.position.x, c.g.position.z, { mover: c });
+      // (not a motorbike: it has its own rider)
+      for (const c of movers) if (!c.wreck && c.model !== 'moto') test(c.g.position.x, c.g.position.z, { mover: c });
       for (const c of statics) if (!c.gone && !c.wreck && !c.driven) test(c.g.position.x, c.g.position.z, { stat: c });
       for (const f of fleets) for (const p of f.cars) if (!p.gone && !p.wreck) test(p.x, p.z, { parked: p, fleet: f });
       return best;
