@@ -46,12 +46,21 @@ const LEAF_GLOW = /* glsl */ `
   float bk = pow(clamp(dot(Vd, uSunDir), 0.0, 1.0), 3.0);
   outgoingLight += diffuseColor.rgb * uSunCol * bk * 0.5;
   // (the bracts glow as the reference paints them - hot pink even in the shade; the leaves among them stay as they are)
-  float pink = smoothstep(0.05, 0.35, diffuseColor.r - diffuseColor.g);
-  // (the light bracts lighter, the dark between them darker: flowers, not felt)
+  float pink = smoothstep(0.05, 0.3, diffuseColor.r - diffuseColor.g);
+  // (in linear light the bracts' own picture runs from 0.02 to 0.25: the light ones lit up, the gaps between them dark -
+  // flowers, not felt; and darker deep in the mass, where the baked shade says)
   float vl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-  float lift = smoothstep(0.06, 0.42, vl);
-  outgoingLight += diffuseColor.rgb * mix(vec3(0.1, 0.035, 0.09), vec3(0.46, 0.1, 0.4), pink) * (0.6 + 0.9 * lift);
-  outgoingLight *= mix(1.0, 0.8 + 0.4 * lift, pink);
+  float lift = smoothstep(0.03, 0.2, vl);
+#ifdef USE_AO_ATTR
+  float occ = mix(0.35, 1.0, clamp(vAO, 0.0, 1.0));
+#else
+  float occ = 1.0;
+#endif
+  outgoingLight += diffuseColor.rgb * mix(vec3(0.1, 0.035, 0.09), vec3(1.15, 0.3, 0.9), pink) * (0.2 + 1.3 * lift * lift) * occ;
+  outgoingLight *= mix(1.0, 0.75 + 0.45 * lift, pink);
+  // (and as saturated as the reference's: the lamps' orange does not wash them out)
+  float L = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
+  outgoingLight = mix(outgoingLight, max(mix(vec3(L), outgoingLight, 1.3), vec3(0.0)), pink);
 }
 `;
 

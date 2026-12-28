@@ -28,13 +28,22 @@ const LEAF_GLOW = /* glsl */ `
   vec3 Vd = normalize(vWPos - cameraPosition);
   float bk = pow(clamp(dot(Vd, uSunDir), 0.0, 1.0), 3.0);
   outgoingLight += diffuseColor.rgb * uSunCol * bk * 0.5;
-  // (their own colour, a little: the bracts glow magenta in the dusk)
-  float pink = smoothstep(0.05, 0.35, diffuseColor.r - diffuseColor.g);
-  // (the light bracts lighter, the dark between them darker: flowers, not felt)
+  // (the bracts glow as the reference paints them - hot pink even in the shade; the leaves among them stay as they are)
+  float pink = smoothstep(0.05, 0.3, diffuseColor.r - diffuseColor.g);
+  // (in linear light the bracts' own picture runs from 0.02 to 0.25: the light ones lit up, the gaps between them dark -
+  // flowers, not felt; and darker deep in the mass, where the baked shade says)
   float vl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-  float lift = smoothstep(0.06, 0.42, vl);
-  outgoingLight += diffuseColor.rgb * mix(vec3(0.12, 0.05, 0.11), vec3(0.48, 0.12, 0.42), pink) * (0.6 + 0.9 * lift);
-  outgoingLight *= mix(1.0, 0.8 + 0.4 * lift, pink);
+  float lift = smoothstep(0.03, 0.2, vl);
+#ifdef USE_AO_ATTR
+  float occ = mix(0.35, 1.0, clamp(vAO, 0.0, 1.0));
+#else
+  float occ = 1.0;
+#endif
+  outgoingLight += diffuseColor.rgb * mix(vec3(0.12, 0.05, 0.11), vec3(1.2, 0.32, 0.95), pink) * (0.2 + 1.3 * lift * lift) * occ;
+  outgoingLight *= mix(1.0, 0.75 + 0.45 * lift, pink);
+  // (and as saturated as the reference's: the lamps' orange does not wash them out)
+  float L = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
+  outgoingLight = mix(outgoingLight, max(mix(vec3(L), outgoingLight, 1.3), vec3(0.0)), pink);
 }
 `;
 
@@ -340,12 +349,15 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
 
   // ---- the blimp, high over the boulevard's end
   const blimp = new THREE.Group();
+  // (its skin lit as the reference has it, a warm silver against the sky, though the sun is behind it)
+  const blimpM = paint({ vcol: true, ao: true, rough: 0.5, env: 1.0, finalCode: 'outgoingLight += diffuseColor.rgb * vec3(0.5, 0.38, 0.42);', key: 'pr-blimp' });
   for (const part of src.blimp || []) {
-    const m = new THREE.Mesh(part.geo, M[part.mat] || M.paint);
+    const m = new THREE.Mesh(part.geo, part.mat === 'paint' || part.mat === 'gloss' ? blimpM : M[part.mat] || M.paint);
     m.layers.enable(MIRROR_LAYER);
     blimp.add(m);
   }
-  blimp.position.set(38, 105, -420);
+  // (where the reference has it: over the boulevard's end, right of the towers, in the start's view)
+  blimp.position.set(150, 100, -245);
   scene.add(blimp);
 
   // ---- sailboats out on the sea, as in the reference beyond the wheel: a white hull, its mast, the mainsail and the jib lit by
@@ -417,10 +429,10 @@ export function buildProps(scene, gltf, tex, lots, colliders, Q) {
         for (const im of cabinParts) im.setMatrixAt(i, m4);
       }
       for (const im of cabinParts) im.instanceMatrix.needsUpdate = true;
-      blimp.position.x = 38 + Math.sin(t * 0.01) * 30;
-      blimp.position.z = -420 + Math.cos(t * 0.008) * 60;
-      blimp.position.y = 105 + Math.sin(t * 0.21) * 1.5;
-      blimp.rotation.y = 0.25 + Math.sin(t * 0.01) * 0.2;
+      blimp.position.x = 150 + Math.sin(t * 0.01) * 7;
+      blimp.position.z = -245 + Math.cos(t * 0.008) * 12;
+      blimp.position.y = 100 + Math.sin(t * 0.21) * 1.2;
+      blimp.rotation.y = -0.35 + Math.sin(t * 0.01) * 0.12;
       for (const B of boats) {
         B.b.position.y = -1.05 + Math.sin(t * 0.8 + B.k) * 0.09;
         B.b.rotation.z = Math.sin(t * 0.62 + B.k) * 0.05;

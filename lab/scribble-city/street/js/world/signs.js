@@ -223,15 +223,22 @@ export function buildSigns(scene, tex, lots, colliders, Q) {
         list.push({ x: WALK_X0 + 3.9, z: Math.max(s.za, s.zb) - 0.5 });
       }
     });
+    // (and the reference's own, at the start: by the curb before the first terrace, turned to the street and the one arriving)
+    list.push({ x: STREET_X0 - 0.85, z: -2.5, yaw: 0.55 });
     const n = list.length * 2;
     const im = new THREE.InstancedMesh(bG, bMat, n);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    const qy = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     list.forEach((c, i) => {
+      qy.setFromAxisAngle(up, c.yaw || 0);
       for (const side of [0, 1]) {
         // (the two boards leaning on each other, 0.36 m apart at the foot)
         e.set(side ? 0.2 : -0.2, side ? Math.PI : 0, 0);
-        q.setFromEuler(e);
-        p.set(c.x, CURB + 0.46, c.z + (side ? -0.09 : 0.09));
+        q.setFromEuler(e).premultiply(qy);
+        p.set(0, 0, side ? -0.09 : 0.09).applyQuaternion(qy);
+        p.x += c.x;
+        p.y = CURB + 0.46;
+        p.z += c.z;
         m4.compose(p, q, one);
         im.setMatrixAt(i * 2 + side, m4);
       }
