@@ -310,8 +310,9 @@ def make_fronds(sc, tmp):
 
 # ------------------------------------------------------------------------------------------------ bougainvillea
 # In metres, the card 2.4 m across: a bract about 3 cm (13 px), a leaf 4 - 6 cm.
-BR_HUES = [(0.62, 0.018, 0.25), (0.50, 0.012, 0.31), (0.78, 0.04, 0.27), (0.70, 0.09, 0.36), (0.56, 0.02, 0.20),
-           (0.85, 0.16, 0.42), (0.36, 0.008, 0.2)]
+# (in full bloom, as the owner's picture has it: hot pinks and magentas, a few pale, a few deep - the bracts all but hiding the leaves)
+BR_HUES = [(0.92, 0.035, 0.32), (0.85, 0.02, 0.24), (0.95, 0.12, 0.42), (0.75, 0.015, 0.30), (0.98, 0.2, 0.5),
+           (0.62, 0.01, 0.28), (0.9, 0.06, 0.2)]
 LV_DARK = (0.014, 0.045, 0.012)
 LV_MID = (0.045, 0.115, 0.025)
 
@@ -434,7 +435,7 @@ def mass(r, W=2.4, loose=False):
         gy = (dome(x, y + e) - dome(x, y - e)) / (2 * e) * 0.25
         return z, Vector((-gx, -gy, 1.0)).normalized()
 
-    nl = 7800 if not loose else 5200
+    nl = 3600 if not loose else 2600
     for _ in range(nl):
         x, y = place()
         z, nrm = surf(x, y)
@@ -442,7 +443,7 @@ def mass(r, W=2.4, loose=False):
         depth = 1.0 - min(1.0, dome(x, y))
         col = lerp(LV_DARK, LV_MID, r.random() ** 1.3)
         leaf(M, r, Vector((x, y, z)), nrm + Vector((r.gauss(0, 0.4), r.gauss(0, 0.4), 0)), r.uniform(0.04, 0.06), col)
-    ncl = 330 if not loose else 210
+    ncl = 950 if not loose else 620
     for _ in range(ncl):
         while True:
             x, y = place()
@@ -483,19 +484,19 @@ def cascade(r, W=2.4, thin=False):
         for j in range(3, len(pts)):
             t = j / (len(pts) - 1)
             p = pts[j]
-            for q in range(4 if not thin else 3):
+            for q in range(2 if not thin else 1):
                 spread = 0.03 + 0.07 * (1 - t)
                 c = p + Vector((r.gauss(0, spread), r.gauss(0, 0.02), r.uniform(-0.03, 0.05)))
                 leaf(M, r, c, Vector((r.gauss(0, 0.5), r.gauss(0, 0.3), 1.0)), r.uniform(0.04, 0.058),
                      lerp(LV_DARK, LV_MID, r.random() ** 1.3))
         for j in range(5, len(pts)):
             t = j / (len(pts) - 1)
-            if r.random() > 0.25 + 0.75 * t:
+            if r.random() > 0.55 + 0.45 * t:
                 continue
             p = pts[j]
             col = r.choice(BR_HUES)
             sh = r.uniform(0.75, 1.15)
-            for q in range(r.randrange(3, 8)):
+            for q in range(r.randrange(4, 10)):
                 c = p + Vector((r.gauss(0, 0.03 + 0.04 * (1 - t)), r.gauss(0, 0.03), r.uniform(0.0, 0.06)))
                 flower(M, r, c, Vector((r.gauss(0, 0.45), r.gauss(0, 0.45) - 0.2, 1.0)), r.uniform(0.026, 0.034),
                        mul(col, sh * r.uniform(0.9, 1.1)))

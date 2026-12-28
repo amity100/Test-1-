@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { U } from './render/mats.js';
+import { U, AA } from './render/mats.js';
 import { makeSky, makeEnv } from './render/sky.js';
 import { Mirror, MIRROR_LAYER } from './render/mirror.js';
 import { Post } from './render/post.js';
@@ -28,8 +28,10 @@ const Q = {
   msaa: phone ? 0 : 4,
   sky: phone ? 'tex/sky_2k.webp' : 'tex/sky.webp',
   lampLights: phone ? 2 : 4,
+  // (the people: the lighter set on a phone)
+  crowd: phone ? 'crowd_lo' : 'crowd',
 };
-if (qs.get('q') === 'low') Object.assign(Q, { scale: 0.7, shadow: 1024, mirror: 0.33, msaa: 0 });
+if (qs.get('q') === 'low') Object.assign(Q, { scale: 0.7, shadow: 1024, mirror: 0.33, msaa: 0, crowd: 'crowd_lo' });
 
 const $ = (id) => document.getElementById(id);
 const setBar = (k, label) => {
@@ -64,6 +66,9 @@ const texNames = {
   gantry: 'tex/gantry.webp', chalk: 'tex/chalk.webp',
 };
 const modelNames = (qs.get('models') || 'street,palms,props,cars,hero,crowd').split(',').filter(Boolean);
+// (the people in full near the walker, and further off the lighter set - which is all a phone loads)
+if (modelNames.includes('crowd') && Q.crowd === 'crowd') modelNames.push('crowdLo');
+const FILES = { crowd: Q.crowd, crowdLo: 'crowd_lo' };
 const total = Object.keys(texNames).length + modelNames.length + 3;
 let done = 0;
 const tick = (label) => setBar(++done / total, label);
@@ -82,7 +87,7 @@ async function loadAll() {
   const gl = new GLTFLoader();
   gl.setMeshoptDecoder(MeshoptDecoder);
   const models = {};
-  await Promise.all(modelNames.map((n) => gl.loadAsync(`models/${n}.glb${V}`).then((g) => {
+  await Promise.all(modelNames.map((n) => gl.loadAsync(`models/${FILES[n] || n}.glb${V}`).then((g) => {
     models[n] = g;
     tick('בונים את הבתים…');
   }).catch((e) => {
@@ -146,6 +151,7 @@ async function boot() {
   scene.add(hemi);
   // the street
   scene.add(buildGround(tex));
+  AA.a2c = Q.msaa > 0;
   world = buildStreet(scene, models, tex, { renderer, Q, lots, palmInfo, carInfo });
   tick('מכינים את הציור…');
   // the walker
@@ -153,7 +159,7 @@ async function boot() {
   // (as the owner's picture is framed: he walks the road's left lane, the cafes along the left, the graffiti car ahead on the
   // right by the promenade, the street's end just right of the middle)
   player.yaw = 0.04;
-  player.pitch = 0.02;
+  player.pitch = -0.03;
   player.wantLock = !touch;
   player.colliders = world.colliders;
   if (models.hero) player.setModel(dressHero(models.hero));

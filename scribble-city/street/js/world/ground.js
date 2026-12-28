@@ -148,8 +148,8 @@ export function buildGround(tex) {
     map: asph, normalMap: asphN, normalScale: 0.9, rough: 0.82, wet: 1.0, defines: asphD ? ['ROAD_LINES', 'ROAD_DETAIL'] : ['ROAD_LINES'],
     // (the stones and cracks of tools/street/paint_asphalt.py, and the stones again ten times finer near the eye; a violet grey
     // as the reference's street is, its grain and cracks seen even in the wet)
-    fragHead: 'float lineK = 0.0;\nuniform sampler2D uAsphD;\n', colorCode: ROAD_DETAIL + ROAD_LINES, normalCode: ROAD_BUMP,
-    uniforms: { uAsphD: { value: asphD } }, key: 'road', color: new THREE.Color(1.75, 1.42, 1.45),
+    fragHead: '#define STREAK_N 5\nfloat lineK = 0.0;\nuniform sampler2D uAsphD;\n', colorCode: ROAD_DETAIL + ROAD_LINES, normalCode: ROAD_BUMP,
+    uniforms: { uAsphD: { value: asphD } }, key: 'road', color: new THREE.Color(1.5, 1.38, 1.72),
   });
   const walkM = paint({ map: walk, normalMap: walkN, normalScale: 0.7, rough: 0.7, wet: 0.55, key: 'walk', color: new THREE.Color().setRGB(0.84, 0.82, 0.86, THREE.SRGBColorSpace) });
   const promM = paint({ map: prom, normalMap: promN, normalScale: 0.6, rough: 0.66, wet: 0.45, key: 'prom' });

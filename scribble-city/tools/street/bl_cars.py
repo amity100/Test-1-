@@ -244,8 +244,9 @@ def hyper_paint(sp, t, seg, p, inf):
         # the headlights: thin slits at the nose's corners
         if t < 0.06 and y > inf['yh'] - 0.1 and ax > 0.5 * w:
             return LIGHT_F, 'neon'
-        # the tail: one bar of light right across it, the black panel under it (the exhausts, the diffuser)
-        if t > 0.965 and inf['yh'] - 0.13 < y < inf['yh'] - 0.07:
+        # the tail, as the owner's picture has it: painted like the rest, a blade of light at each corner reaching in, the black
+        # panel low under them (the exhausts, the diffuser)
+        if t > 0.965 and inf['yh'] - 0.13 < y < inf['yh'] - 0.07 and ax > 0.3 * w:
             return LIGHT_R, 'neon'
         if t > 0.965 and y < inf['yb'] + 0.2:
             return TRIM, 'rubber'
@@ -352,7 +353,7 @@ GT = dict(
     extra_t=[0.3978, 0.4, 0.4022, 0.6628, 0.665, 0.6672],
 )
 HYPER = dict(
-    name='hyper', L=4.6, nt=80, track=1.72, R=0.35, tw=0.3, axles=(0.2, 0.79), paint_of=hyper_paint, nose=GRILLE, tail=TRIM,
+    name='hyper', L=4.6, nt=80, track=1.72, R=0.35, tw=0.3, axles=(0.2, 0.79), paint_of=hyper_paint, nose=GRILLE, tail=PAINT,
     w=[(0, 0.8), (0.05, 0.93), (0.18, 1.0), (0.4, 0.95), (0.55, 0.93), (0.72, 1.04), (0.82, 1.05), (0.94, 1.0), (1, 0.93)],
     yb=[(0, 0.22), (0.06, 0.14), (0.94, 0.14), (1, 0.26)],
     yh=[(0, 0.4), (0.06, 0.55), (0.2, 0.66), (0.33, 0.74), (0.4, 0.78), (0.72, 0.86), (0.86, 0.88), (0.96, 0.87), (1, 0.82)],
@@ -471,8 +472,10 @@ def details(g, sp):
                 g.cyl((x, i1['yb'] + 0.17, zt + 0.031), (x, i1['yb'] + 0.17, zt + 0.032), 0.034, n=14, mat='rubber', slot=TRIM, caps=True)
         # the lip under the nose
         g.box((-0.9, i0['yb'] - 0.03, zf - 0.05), (0.9, i0['yb'] + 0.0, zf + 0.35), 0.01, 1, 'rubber', TRIM)
-        # a light bar's glow cover across the tail, standing a hair proud
-        g.box((-0.86, i1['yh'] - 0.125, zt - 0.02), (0.86, i1['yh'] - 0.075, zt + 0.006), 0.008, 1, 'neon', LIGHT_R)
+        # the lights' glow covers, one at each corner of the tail, standing a hair proud
+        for sx in (-1, 1):
+            g.box((min(sx * 0.86, sx * 0.26), i1['yh'] - 0.125, zt - 0.02), (max(sx * 0.86, sx * 0.26), i1['yh'] - 0.075, zt + 0.006),
+                  0.008, 1, 'neon', LIGHT_R)
     elif sp['name'] == 'gt':
         # the rear wing on two uprights, the exhausts under the tail
         zw = -L / 2 + 0.94 * L

@@ -14,9 +14,10 @@ export class Player {
     this.pos.y = groundHeight(this.pos.x, this.pos.z);
     this.heading = opts.heading ?? 0; // forward is (-sin, -cos): 0 faces -z, down the boulevard to the sun
     this.yaw = this.heading;
-    // (close behind him and low, as the owner's picture has it: he fills the left of the picture, the street goes on past him)
-    this.pitch = -0.05;
-    this.dist = 2.1;
+    // (behind him at his shoulder's height, as the owner's picture has it: from his head to his feet, two thirds of the picture's
+    // height, left of the middle; the street, the cafes and the car ahead on the right all in view past him)
+    this.pitch = -0.03;
+    this.dist = 2.75;
     this.speed = 0;
     this.vel = new THREE.Vector2();
     this.keys = new Set();
@@ -211,7 +212,7 @@ export class Player {
     const bx = Math.sin(this.yaw) * cy, bz = Math.cos(this.yaw) * cy;
     // (the camera a little to his right, at his shoulder's height: he walks left of the middle, as the owner's picture has him,
     // his head over the street's far end)
-    const sh = -0.35;
+    const sh = -0.19 * this.dist;
     let d = this.dist;
     const tx = look.x - Math.cos(this.yaw) * sh, tz = look.z + Math.sin(this.yaw) * sh;
     for (let i = 0; i < 24; i++) {

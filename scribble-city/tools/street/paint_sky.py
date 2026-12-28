@@ -226,8 +226,10 @@ def main_colour(jit, acc_p, acc_amt):
         t = t + np.where(acc, np.where(rng.random(n) < 0.5, 1, -1) * acc_amt * rng.uniform(0.6, 1.3, n), 0)
         c = pal(t)
         # (blue among the pink and violet: the reference's sky is never one colour in a place)
-        blue = (rng.random(n) < 0.16 * np.clip(1.4 - at(T, px, py) * 1.6, 0, 1))[:, None]
-        c = np.where(blue, np.array([104, 122, 236], np.float32) * rng.uniform(0.75, 1.1, (n, 1)), c)
+        blue = (rng.random(n) < 0.24 * np.clip(1.4 - at(T, px, py) * 1.6, 0, 1))[:, None]
+        deep = rng.random((n, 1))
+        bc = np.array([104, 122, 236], np.float32) * (1 - deep) + np.array([58, 62, 178], np.float32) * deep
+        c = np.where(blue, bc * rng.uniform(0.8, 1.1, (n, 1)), c)
         # (in a cloud: lighter, warmer)
         cv = at(cloud, px, py)[:, None]
         c = c * (1 - cv * 0.55) + (pal(np.clip(at(T, px, py) + 0.22, 0, 1)) * 0.55 + np.array([255, 232, 210]) * 0.45) * cv * 0.55
@@ -247,15 +249,16 @@ def light_colour(px, py):
 
 def dark_colour(px, py):
     t0 = at(T, px, py)
-    return pal(np.clip(t0 - 0.16, 0, 1)) * 0.82
+    return pal(np.clip(t0 - 0.22, 0, 1)) * 0.74
 
 
 # the under-painting: broad, soft; then the main strokes, fine and many; then darks between them, then the light ones on top
+# (a loaded brush, as the owner's picture is painted: each stroke a hand's width on the screen, its bristles showing in it)
 strokes(int(14000 * S), 120, 300, 10, 18, 0.35, main_colour(0.03, 0.12, 0.14), step=3.0, bristles=(4, 7))
-strokes(int(90000 * S), 70, 220, 2.5, 5.5, 0.6, main_colour(0.045, 0.32, 0.2), bristles=(2, 4))
-strokes(int(26000 * S), 50, 160, 1.2, 2.2, 0.75, dark_colour, bristles=(1, 2))
-strokes(int(60000 * S), 40, 160, 1.5, 3.5, 0.8, main_colour(0.05, 0.4, 0.24), bristles=(1, 3))
-strokes(int(22000 * S), 25, 90, 1.0, 2.2, 0.85, light_colour, bristles=(1, 2))
+strokes(int(42000 * S), 70, 220, 6.0, 12.0, 0.6, main_colour(0.05, 0.34, 0.22), step=2.5, bristles=(3, 6))
+strokes(int(16000 * S), 50, 160, 2.5, 5.0, 0.75, dark_colour, bristles=(2, 3))
+strokes(int(30000 * S), 40, 160, 3.5, 8.0, 0.8, main_colour(0.06, 0.42, 0.26), bristles=(2, 5))
+strokes(int(14000 * S), 25, 90, 2.2, 5.0, 0.85, light_colour, bristles=(1, 3))
 
 # the clouds: short light strokes inside them, and their edge drawn round in a darker line, broken here and there
 def in_cloud(n):
@@ -277,6 +280,8 @@ def cloud_strokes(n):
         aa = float(FLOW[int(min(max(y, 0), HC - 1)), int(x) % W]) + rng.normal(0, 0.25)
         t = float(at(T, np.array([x]), np.array([y]))[0])
         col = pal(min(1.0, t + 0.16 + rng.normal(0, 0.05))) * 0.68 + np.array([255, 228, 206]) * 0.32
+        # (by the sun the clouds burn gold, as the owner's picture has them)
+        col = col * (1 - t ** 3) + np.array([255, 206, 120]) * t ** 3
         col = col * rng.uniform(0.9, 1.04)
         q = np.array([[x - math.cos(aa) * L[i] / 2, y + math.sin(aa) * L[i] / 2],
                       [x + rng.normal(0, 1.5), y + rng.normal(0, 1.5)],
@@ -288,6 +293,8 @@ def cloud_strokes(n):
 cloud_strokes(int(22000 * S))
 m = (cloud > 0.42).astype(np.uint8)
 cnts, _ = cv2.findContours(m, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+# (the clouds' edges no longer drawn round in a line: the owner's picture paints them, it doesn't outline them)
+cnts = []
 for c in cnts:
     if len(c) < 40 * S:
         continue
