@@ -80,7 +80,10 @@ def section(sp, t):
         pts += [(0.8 * w, yh + 0.38 * (yr - yh)), (gw * w, yr - 0.035), (0.33 * w, yr), (0.0, yr + 0.008)]
     else:
         crown = sp.get('crown', 0.05)
-        pts += [(0.84 * w, yh + 0.3 * crown), (gw * w, yh + 0.6 * crown), (0.33 * w, yh + 0.9 * crown), (0.0, yh + crown)]
+        # (the supercar's hips: its fenders standing over the wheels, the hood and the deck between them lower)
+        hip = table(sp['hips'], t) if 'hips' in sp else 0.0
+        pts += [(0.84 * w, yh + 0.3 * crown - 0.2 * hip), (gw * w, yh + 0.6 * crown - 0.75 * hip), (0.33 * w, yh + 0.9 * crown - hip),
+                (0.0, yh + crown - hip)]
     return catmull(pts, CNT_LO if LO[0] else CNT), dict(w=w, yb=yb, yh=yh, ys=ys, yr=yr, cab=cab)
 
 
@@ -246,7 +249,7 @@ def hyper_paint(sp, t, seg, p, inf):
             return LIGHT_F, 'neon'
         # the tail, as the owner's picture has it: painted like the rest, a blade of light at each corner reaching in, the black
         # panel low under them (the exhausts, the diffuser)
-        if t > 0.965 and inf['yh'] - 0.13 < y < inf['yh'] - 0.07 and ax > 0.3 * w:
+        if t > 0.97 and inf['yh'] - 0.23 < y < inf['yh'] - 0.15 and ax > 0.5 * w:
             return LIGHT_R, 'neon'
         if t > 0.965 and y < inf['yb'] + 0.2:
             return TRIM, 'rubber'
@@ -354,9 +357,10 @@ GT = dict(
 )
 HYPER = dict(
     name='hyper', L=4.6, nt=80, track=1.72, R=0.35, tw=0.3, axles=(0.2, 0.79), paint_of=hyper_paint, nose=GRILLE, tail=PAINT,
-    w=[(0, 0.8), (0.05, 0.93), (0.18, 1.0), (0.4, 0.95), (0.55, 0.93), (0.72, 1.04), (0.82, 1.05), (0.94, 1.0), (1, 0.93)],
+    w=[(0, 0.8), (0.05, 0.93), (0.18, 1.0), (0.4, 0.95), (0.55, 0.93), (0.72, 1.04), (0.82, 1.06), (0.93, 1.0), (1, 0.86)],
     yb=[(0, 0.22), (0.06, 0.14), (0.94, 0.14), (1, 0.26)],
-    yh=[(0, 0.4), (0.06, 0.55), (0.2, 0.66), (0.33, 0.74), (0.4, 0.78), (0.72, 0.86), (0.86, 0.88), (0.96, 0.87), (1, 0.82)],
+    yh=[(0, 0.4), (0.06, 0.55), (0.2, 0.66), (0.33, 0.74), (0.4, 0.78), (0.72, 0.86), (0.86, 0.89), (0.95, 0.87), (1, 0.78)],
+    hips=[(0, 0.02), (0.08, 0.06), (0.3, 0.07), (0.36, 0.05), (0.86, 0.07), (0.92, 0.11), (1, 0.12)],
     ys=[(0, 0.5), (0.5, 0.42), (1, 0.48)],
     cab=(0.36, 0.86), roof=[(0.36, 0.78), (0.48, 1.08), (0.58, 1.13), (0.68, 1.08), (0.86, 0.9)],
     gw=[(0, 0.6), (0.5, 0.56), (1, 0.62)], ws=0.55, rw=0.68, bpillar=0.62, doors=[0.4, 0.63], crown=0.05,
@@ -449,7 +453,8 @@ def details(g, sp):
         yh = section(sp, 0.95)[1]['yh']
         # the swan necks: rising from the deck, curving back over to hold the wing from above
         for sx in (-0.42, 0.42):
-            pts = [(sx, yh - 0.02, zw - 0.28), (sx, yh + 0.2, zw - 0.18), (sx, yh + 0.36, zw - 0.02), (sx, yh + 0.38, zw + 0.1)]
+            # (from the deck, which lies lower than the fenders' line between them)
+            pts = [(sx, yh - 0.12, zw - 0.28), (sx, yh + 0.16, zw - 0.18), (sx, yh + 0.36, zw - 0.02), (sx, yh + 0.38, zw + 0.1)]
             for (a0, a1) in zip(pts, pts[1:]):
                 g.box((sx - 0.018, min(a0[1], a1[1]) - 0.03, min(a0[2], a1[2]) - 0.03), (sx + 0.018, max(a0[1], a1[1]) + 0.03,
                       max(a0[2], a1[2]) + 0.03), 0.01, 1, 'rubber', TRIM)
@@ -472,10 +477,15 @@ def details(g, sp):
                 g.cyl((x, i1['yb'] + 0.17, zt + 0.031), (x, i1['yb'] + 0.17, zt + 0.032), 0.034, n=14, mat='rubber', slot=TRIM, caps=True)
         # the lip under the nose
         g.box((-0.9, i0['yb'] - 0.03, zf - 0.05), (0.9, i0['yb'] + 0.0, zf + 0.35), 0.01, 1, 'rubber', TRIM)
-        # the lights' glow covers, one at each corner of the tail, standing a hair proud
+        # the lights, as the reference has them: one thin bar right across the tail, a blade at each corner, a hair proud
+        yl = i1['yh'] - 0.16
+        g.box((-0.78, yl - 0.012, zt - 0.02), (0.78, yl + 0.012, zt + 0.008), 0.004, 1, 'neon', LIGHT_R)
+        # (the tail under the lights black, as the reference's: the diffuser's housing, the exhausts in it; a black band over the
+        # lights too, the deck's lip)
+        g.box((-0.8, i1['yb'] - 0.03, zt - 0.03), (0.8, yl - 0.045, zt + 0.004), 0.01, 1, 'rubber', TRIM)
+        g.box((-0.74, yl + 0.03, zt - 0.03), (0.74, yl + 0.075, zt + 0.003), 0.006, 1, 'rubber', TRIM)
         for sx in (-1, 1):
-            g.box((min(sx * 0.86, sx * 0.26), i1['yh'] - 0.125, zt - 0.02), (max(sx * 0.86, sx * 0.26), i1['yh'] - 0.075, zt + 0.006),
-                  0.008, 1, 'neon', LIGHT_R)
+            g.box((min(sx * 0.8, sx * 0.5), yl - 0.03, zt - 0.03), (max(sx * 0.8, sx * 0.5), yl + 0.025, zt + 0.01), 0.008, 1, 'neon', LIGHT_R)
     elif sp['name'] == 'gt':
         # the rear wing on two uprights, the exhausts under the tail
         zw = -L / 2 + 0.94 * L
