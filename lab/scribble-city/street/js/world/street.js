@@ -23,7 +23,7 @@ export function buildStreet(scene, models, tex, ctx) {
   const props = buildProps(scene, models.props, tex, lots, colliders, ctx.Q);
   const cars = buildCars(scene, models.cars, ctx.carInfo, colliders, ctx.Q, tex);
   const skyline = buildSkyline(scene);
-  const crowd = buildCrowd(scene, models.crowd, props.seats, colliders, ctx.Q);
+  const crowd = buildCrowd(scene, models.crowd, props.seats, colliders, ctx.Q, models.crowdLo);
   const signs = buildSigns(scene, tex, lots, colliders, ctx.Q);
   const parts = [palms, props, cars, skyline, crowd, signs];
   return {

@@ -210,6 +210,10 @@ const FRAG_WET_ROUGH = /* glsl */ `
   #endif
   float wWater = smoothstep(0.15, 0.85, wetM.r) * uWet * uWetK;
   float wDamp = wetM.g * uWet * uWetK;
+  #ifdef ROAD_LINES
+    // (the road wet all over, as the reference's: no pools with edges on it, a film of water over all of it)
+    wWater = mix(0.42 * uWet * uWetK, wWater, 0.3);
+  #endif
   roughnessFactor = mix(roughnessFactor, mix(roughnessFactor * 0.7, 0.06, wWater), max(wWater, wDamp * 0.5));
 #endif
 `;
@@ -293,8 +297,28 @@ const FRAG_FINAL = /* glsl */ `
       float amt = F * mix(wDamp * 0.85, 1.0, wWater);
     #endif
     #ifdef ROAD_LINES
+      // the reference's wet road: dark, the sky in it dimmer and greyer than itself, and every light in it drawn out long,
+      // down the picture toward the eye - the lamps, the shops, the cars' lights each a streak of colour on the dark
+      {
+        float rl = dot(refl, vec3(0.2126, 0.7152, 0.0722));
+        float hiK = smoothstep(0.8, 2.6, rl);
+        refl = mix(mix(vec3(rl) * vec3(0.86, 0.84, 1.18), refl, 0.6) * 0.5, refl, hiK);
+        vec3 hot = vec3(0.0);
+        // (each tap a little blurred, so that one runs into the next: a streak, not a row of beads)
+        for (int i = 1; i <= STREAK_N; i++) {
+          float o = st * 1.7 * float(i);
+          float w = exp(-float(i) * (2.2 / float(STREAK_N)));
+          hot = max(hot, max(textureLod(uMirror, muv + vec2(0.0, o), lod + 2.2).rgb - 0.55, 0.0) * w);
+          hot = max(hot, max(textureLod(uMirror, muv - vec2(0.0, o * 0.6), lod + 2.2).rgb - 0.55, 0.0) * w);
+        }
+        refl += hot * 0.8;
+      }
       // (the painted lines stand out of the wet: the paint is lighter than the asphalt, and the water runs off it)
       amt *= 1.0 - lineK * 0.7 * (1.0 - wWater * 0.6);
+      // (the road's own stones and cracks through what it reflects, as the reference's: a crack is a dark groove in the
+      // reflection too, the pale stones break it; only where no deep water lies over them)
+      float aL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / 0.15;
+      refl *= mix(1.0, clamp(aL, 0.25, 1.7), 0.75 * (1.0 - wWater * 0.7));
     #endif
     outgoingLight = mix(outgoingLight, refl, clamp(amt, 0.0, 0.92));
   }
@@ -352,6 +376,10 @@ function patch(m, opts) {
 }
 
 // a painted surface: colour (or the vertex colours from Blender), how rough, the brush on or off
+// (where the picture is drawn with several samples to a pixel, the leaves' and flowers' cut edges are smoothed by them: alpha
+// to coverage - main.js sets it before the street is built)
+export const AA = { a2c: false };
+
 export function paint(o = {}) {
   const m = new THREE.MeshStandardMaterial({
     color: o.color !== undefined ? o.color : 0xffffff,
@@ -370,6 +398,7 @@ export function paint(o = {}) {
     envMapIntensity: o.env !== undefined ? o.env : 1,
   });
   if (o.normalScale) m.normalScale.set(o.normalScale, o.normalScale);
+  if (o.alphaTest && AA.a2c) m.alphaToCoverage = true;
   return patch(m, o);
 }
 

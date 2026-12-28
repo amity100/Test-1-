@@ -98,6 +98,36 @@ const ROAD_LINES = /* glsl */ `
 #endif
 `;
 
+// the stones close by: the fine picture (1.2 m) over the road's own (8 m), fading out with distance, where the coarse one holds
+const ROAD_DETAIL = /* glsl */ `
+#ifdef ROAD_DETAIL
+{
+  float rdD = length(vWPos - cameraPosition);
+  float rdK = 1.0 - smoothstep(7.0, 26.0, rdD);
+  vec3 rdC = texture2D(uAsphD, vWPos.xz / 1.2).rgb;
+  diffuseColor.rgb *= mix(vec3(1.0), rdC * 2.0, rdK * 0.8);
+}
+#endif
+`;
+// and their relief: the fine picture's height (its alpha) turned into a tilt of the normal, near only; drowned where water lies
+const ROAD_BUMP = /* glsl */ `
+#ifdef ROAD_DETAIL
+{
+  float rbD = length(vWPos - cameraPosition);
+  float rbK = (1.0 - smoothstep(4.0, 16.0, rbD)) * (1.0 - wWater * 0.85);
+  if (rbK > 0.001) {
+    vec2 rq = vWPos.xz / 1.2;
+    float e = 1.0 / 1024.0;
+    float h0 = texture2D(uAsphD, rq).a;
+    float hx = texture2D(uAsphD, rq + vec2(e, 0.0)).a;
+    float hz = texture2D(uAsphD, rq + vec2(0.0, e)).a;
+    vec3 tilt = vec3(-(hx - h0), 0.0, -(hz - h0)) * 2.2 * rbK;
+    normal = normalize(normal + (viewMatrix * vec4(tilt, 0.0)).xyz);
+  }
+}
+#endif
+`;
+
 const SEA_HEAD = /* glsl */ `
 uniform vec3 uSunDisc;
 `;
@@ -106,6 +136,8 @@ export function buildGround(tex) {
   const group = new THREE.Group();
   group.name = 'ground';
   const asph = tiled(tex.asphalt), asphN = tiled(tex.asphaltN, false);
+  // (a factor round mid grey, not a colour: read as it was written)
+  const asphD = tex.asphaltD ? tiled(tex.asphaltD, false) : null;
   const walk = tiled(tex.walk), walkN = tiled(tex.walkN, false);
   const prom = tiled(tex.prom), promN = tiled(tex.promN, false);
   const sand = tiled(tex.sand), sandN = tiled(tex.sandN, false);
@@ -113,9 +145,11 @@ export function buildGround(tex) {
   U.uPuddles.value = tex.puddles;
 
   const road = paint({
-    map: asph, normalMap: asphN, normalScale: 0.9, rough: 0.82, wet: 1.0, defines: ['ROAD_LINES'],
-    // (lighter than the stone's picture: the reference's street is a violet grey, its grain and cracks seen even in the wet)
-    fragHead: 'float lineK = 0.0;\n', colorCode: ROAD_LINES, key: 'road', color: new THREE.Color(1.6, 1.5, 1.75),
+    map: asph, normalMap: asphN, normalScale: 0.9, rough: 0.82, wet: 1.0, defines: asphD ? ['ROAD_LINES', 'ROAD_DETAIL'] : ['ROAD_LINES'],
+    // (the stones and cracks of tools/street/paint_asphalt.py, and the stones again ten times finer near the eye; a violet grey
+    // as the reference's street is, its grain and cracks seen even in the wet)
+    fragHead: '#define STREAK_N 5\nfloat lineK = 0.0;\nuniform sampler2D uAsphD;\n', colorCode: ROAD_DETAIL + ROAD_LINES, normalCode: ROAD_BUMP,
+    uniforms: { uAsphD: { value: asphD } }, key: 'road', color: new THREE.Color(1.5, 1.38, 1.72),
   });
   const walkM = paint({ map: walk, normalMap: walkN, normalScale: 0.7, rough: 0.7, wet: 0.55, key: 'walk', color: new THREE.Color().setRGB(0.84, 0.82, 0.86, THREE.SRGBColorSpace) });
   const promM = paint({ map: prom, normalMap: promN, normalScale: 0.6, rough: 0.66, wet: 0.45, key: 'prom' });

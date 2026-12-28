@@ -57,7 +57,7 @@ export function makeSky(tex) {
 
 // the light from every side: the sky's picture, calmer (less of its violet, a little warmer): the shadows keep a colour
 // of the evening without everything turning purple
-export function makeEnv(renderer, tex, desat = 0.45, warm = [0.8, 0.72, 1.15]) {
+export function makeEnv(renderer, tex, desat = 0.45, warm = [0.92, 0.72, 1.0]) {
   const pm = new THREE.PMREMGenerator(renderer);
   // (tex: the whole sphere, small - tex/sky_env.webp)
   const img = tex.image;

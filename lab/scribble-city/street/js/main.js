@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { U } from './render/mats.js';
+import { U, AA } from './render/mats.js';
 import { makeSky, makeEnv } from './render/sky.js';
 import { Mirror, MIRROR_LAYER } from './render/mirror.js';
 import { Post } from './render/post.js';
@@ -28,8 +28,10 @@ const Q = {
   msaa: phone ? 0 : 4,
   sky: phone ? 'tex/sky_2k.webp' : 'tex/sky.webp',
   lampLights: phone ? 2 : 4,
+  // (the people: the lighter set on a phone)
+  crowd: phone ? 'crowd_lo' : 'crowd',
 };
-if (qs.get('q') === 'low') Object.assign(Q, { scale: 0.7, shadow: 1024, mirror: 0.33, msaa: 0 });
+if (qs.get('q') === 'low') Object.assign(Q, { scale: 0.7, shadow: 1024, mirror: 0.33, msaa: 0, crowd: 'crowd_lo' });
 
 const $ = (id) => document.getElementById(id);
 const setBar = (k, label) => {
@@ -56,7 +58,7 @@ let post = null;
 
 // ---- loading
 const texNames = {
-  asphalt: 'tex/asphalt.jpg', asphaltN: 'tex/asphalt_n.jpg', walk: 'tex/walk.jpg', walkN: 'tex/walk_n.jpg',
+  asphalt: 'tex/asphalt.webp', asphaltN: 'tex/asphalt_n.webp', asphaltD: 'tex/asphalt_d.webp', walk: 'tex/walk.jpg', walkN: 'tex/walk_n.jpg',
   prom: 'tex/prom.jpg', promN: 'tex/prom_n.jpg', sand: 'tex/sand.jpg', sandN: 'tex/sand_n.jpg',
   waterN: 'tex/water_n.jpg', puddles: 'tex/puddles.png', brush: 'tex/brush.png', windows: 'tex/windows.jpg', sky: Q.sky, skyEnv: 'tex/sky_env.webp',
   frond: 'tex/frond.webp', bougain: 'tex/bougain.webp', bougainW: 'tex/bougain_wall.webp', livery: 'tex/livery.webp',
@@ -64,6 +66,9 @@ const texNames = {
   gantry: 'tex/gantry.webp', chalk: 'tex/chalk.webp',
 };
 const modelNames = (qs.get('models') || 'street,palms,props,cars,hero,crowd').split(',').filter(Boolean);
+// (the people in full near the walker, and further off the lighter set - which is all a phone loads)
+if (modelNames.includes('crowd') && Q.crowd === 'crowd') modelNames.push('crowdLo');
+const FILES = { crowd: Q.crowd, crowdLo: 'crowd_lo' };
 const total = Object.keys(texNames).length + modelNames.length + 3;
 let done = 0;
 const tick = (label) => setBar(++done / total, label);
@@ -82,7 +87,7 @@ async function loadAll() {
   const gl = new GLTFLoader();
   gl.setMeshoptDecoder(MeshoptDecoder);
   const models = {};
-  await Promise.all(modelNames.map((n) => gl.loadAsync(`models/${n}.glb${V}`).then((g) => {
+  await Promise.all(modelNames.map((n) => gl.loadAsync(`models/${FILES[n] || n}.glb${V}`).then((g) => {
     models[n] = g;
     tick('בונים את הבתים…');
   }).catch((e) => {
@@ -146,14 +151,15 @@ async function boot() {
   scene.add(hemi);
   // the street
   scene.add(buildGround(tex));
+  AA.a2c = Q.msaa > 0;
   world = buildStreet(scene, models, tex, { renderer, Q, lots, palmInfo, carInfo });
   tick('מכינים את הציור…');
   // the walker
-  player = new Player(camera, renderer.domElement, { x: -0.3, z: 6 });
-  // (the camera turned a little toward the cafes, as the owner's picture is: the street's end right of the middle, the painted
-  // eye over the second cafe in the picture)
-  player.yaw = 0.14;
-  player.pitch = 0.03;
+  player = new Player(camera, renderer.domElement, { x: 1.2, z: 6 });
+  // (as the owner's picture is framed: he walks the road's left lane, the cafes along the left, the graffiti car ahead on the
+  // right by the promenade, the street's end just right of the middle)
+  player.yaw = 0.04;
+  player.pitch = -0.03;
   player.wantLock = !touch;
   player.colliders = world.colliders;
   if (models.hero) player.setModel(dressHero(models.hero));
