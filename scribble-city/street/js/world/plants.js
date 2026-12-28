@@ -50,6 +50,11 @@ const FROND_GLOW = /* glsl */ `
   vec3 Vd = normalize(vWPos - cameraPosition);
   float bk = pow(clamp(dot(Vd, uSunDir), 0.0, 1.0), 3.0);
   outgoingLight += diffuseColor.rgb * uSunCol * bk * uTransK;
+  // (the reference's palms against the sunset: the leaflets' edges burning gold where the light comes through them, a warm
+  // glow through the rest, the fronds' hearts dark)
+  float edge = 1.0 - smoothstep(0.5, 0.85, diffuseColor.a);
+  float side = pow(clamp(dot(Vd, uSunDir) * 0.5 + 0.5, 0.0, 1.0), 4.0);
+  outgoingLight += vec3(1.0, 0.52, 0.18) * uSunCol * (edge * 0.9 + 0.1) * side * 0.5;
 }
 `;
 
@@ -98,6 +103,8 @@ export function buildPalms(scene, gltf, info, tex, colliders) {
   frondTex.needsUpdate = true;
   const trunkMat = paint({
     vcol: true, ao: true, rough: 0.9, sway: { k: 0.0011, base: 0 }, colorCode: RING_COLOR, normalCode: RING_NORMAL, key: 'palm-trunk',
+    // (in the reference the trunks against the sunset keep their bark: a warm light from the evening round them, its rings showing)
+    finalCode: 'outgoingLight += diffuseColor.rgb * vec3(0.42, 0.3, 0.26);',
   });
   const meshes = {};
   gltf.scene.traverse((o) => {

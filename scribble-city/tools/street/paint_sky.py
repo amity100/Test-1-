@@ -279,15 +279,18 @@ def in_cloud(n):
 
 def cloud_strokes(n):
     px, py = in_cloud(n)
-    L = rng.uniform(16, 60, n) * S
+    L = rng.uniform(40, 120, n) * S
     for i in range(n):
         x, y = px[i], py[i]
-        aa = float(FLOW[int(min(max(y, 0), HC - 1)), int(x) % W]) + rng.normal(0, 0.25)
+        # (along the flow, as the rest: the clouds are painted in the same strokes, lighter - not scribbled across them)
+        aa = float(FLOW[int(min(max(y, 0), HC - 1)), int(x) % W]) + rng.normal(0, 0.08)
         t = float(at(T, np.array([x]), np.array([y]))[0])
         col = pal(min(1.0, t + 0.16 + rng.normal(0, 0.05))) * 0.68 + np.array([255, 228, 206]) * 0.32
         # (by the sun the clouds burn gold, as the owner's picture has them)
         col = col * (1 - t ** 3) + np.array([255, 206, 120]) * t ** 3
-        col = col * rng.uniform(0.9, 1.04)
+        # (and close to what is under them: a cloud lighter than the sky round it, not lines drawn on it)
+        under = canvas[int(min(max(y, 0), HC - 1)), int(x) % W]
+        col = (col * 0.6 + under * 0.4) * rng.uniform(0.94, 1.04)
         q = np.array([[x - math.cos(aa) * L[i] / 2, y + math.sin(aa) * L[i] / 2],
                       [x + rng.normal(0, 1.5), y + rng.normal(0, 1.5)],
                       [x + math.cos(aa) * L[i] / 2, y - math.sin(aa) * L[i] / 2]], np.float32)

@@ -30,7 +30,7 @@ def ellipsoid(g, c, rx, ry, rz, slot, seg=10, rings=7, mat='paint'):
     bm.free()
 
 
-def palm(seed, H, lean, nfr=22, ndead=2):
+def palm(seed, H, lean, nfr=34, ndead=3):
     r = random.Random(seed)
     g, gf = Geo(), Geo()
     az = r.uniform(0, 2 * math.pi)
@@ -61,7 +61,7 @@ def palm(seed, H, lean, nfr=22, ndead=2):
         h = H * t
         ph = (h / 0.17) % 1.0
         groove = math.exp(-((ph - 0.5) / 0.13) ** 2)
-        rad = (0.2 - 0.06 * t) + 0.17 * math.exp(-h / 0.32)
+        rad = (0.25 - 0.07 * t) + 0.19 * math.exp(-h / 0.32)
         slot = S_BARK
         ring = []
         for i in range(n):
@@ -76,7 +76,7 @@ def palm(seed, H, lean, nfr=22, ndead=2):
             g.face([r0[i], r0[j], r1[j], r1[i]], 'paint', None, True)
     top = spine(1.0)
     # the crown's heart: the bases of the fronds wrapped round one another
-    ellipsoid(g, top + Vector((0, 0.28, 0)), 0.36, 0.55, 0.36, S_CROWN, seg=8, rings=6)
+    ellipsoid(g, top + Vector((0, 0.28, 0)), 0.42, 0.6, 0.42, S_CROWN, seg=8, rings=6)
     ellipsoid(g, top + Vector((0, 0.62, 0)), 0.22, 0.32, 0.22, S_CROWN, seg=7, rings=5)
     # coconuts, hung in a bunch under the crown
     for k in range(r.randrange(5, 10)):
@@ -112,7 +112,7 @@ def palm(seed, H, lean, nfr=22, ndead=2):
             tw = twist * s
             svt = sv * math.cos(tw) + nv * math.sin(tw)
             nvt = nv * math.cos(tw) - sv * math.sin(tw)
-            fold = math.radians(40 + 22 * s)
+            fold = math.radians(50 + 24 * s)
             w = width * (0.55 + 0.45 * math.sin(math.pi * min(1.0, 0.15 + s * 0.95)))
             Lp = p - svt * w * math.cos(fold) - nvt * w * math.sin(fold)
             Rp = p + svt * w * math.cos(fold) - nvt * w * math.sin(fold)
@@ -131,11 +131,11 @@ def palm(seed, H, lean, nfr=22, ndead=2):
     for j in range(nfr):
         f = j / (nfr - 1)
         azj = a0 + j * golden
-        el = math.radians(68 - 88 * f + r.uniform(-6, 6))
-        L = r.uniform(4.4, 5.4) * (0.8 + 0.35 * math.sin(math.pi * min(1.0, 0.25 + f)))
-        droop = math.radians(45 + 70 * f + r.uniform(-10, 10))
-        base = crown + Vector((math.cos(azj) * 0.12, 0.15 - 0.45 * f, math.sin(azj) * 0.12))
-        frond(base, azj, el, L, droop, r.uniform(0.95, 1.12), False, math.radians(r.uniform(-18, 18)))
+        el = math.radians(70 - 96 * f + r.uniform(-6, 6))
+        L = r.uniform(4.6, 5.7) * (0.8 + 0.35 * math.sin(math.pi * min(1.0, 0.25 + f)))
+        droop = math.radians(50 + 75 * f + r.uniform(-10, 10))
+        base = crown + Vector((math.cos(azj) * 0.14, 0.15 - 0.5 * f, math.sin(azj) * 0.14))
+        frond(base, azj, el, L, droop, r.uniform(1.05, 1.28), False, math.radians(r.uniform(-18, 18)))
     for j in range(ndead):
         azj = r.uniform(0, 2 * math.pi)
         base = top + Vector((math.cos(azj) * 0.25, 0.05, math.sin(azj) * 0.25))
